@@ -62,3 +62,26 @@ main .row{gap:6px}main .wide{grid-column:auto}
 input,textarea{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+nav [aria-current]{background:var(--panel);border:1px solid var(--line);border-radius:30px;color:var(--accent);padding:7px 16px;font-weight:bold}
+nav a{transition:color .2s,transform .2s}
+nav a:hover{transform:translateY(-2px)}
+.deck{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));align-items:start}
+.deck article{background:var(--panel);padding:22px;margin:0;min-width:0;transition:border-color .3s}
+.deck article:hover{border-color:var(--accent)}
+.work{max-width:1000px;margin:30px auto}
+.work>h1{margin-bottom:24px}
+.work>section{margin:14px 0}
+.work a{color:var(--accent);background:none}
+.rail{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.rail>*{flex:1;min-width:min(200px,100%)}
+.rail input,.rail select{margin:0}
+#status{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+@view-transition{navigation:auto}
+.work{animation:arrive .48s cubic-bezier(.2,.75,.2,1)}
+.deck article{animation:arrive .5s both}
+.deck article:nth-child(2){animation-delay:.08s}
+.deck article:nth-child(3){animation-delay:.16s}
+}
+@keyframes arrive{from{opacity:0;transform:translateY(-12px)}}

@@ -33,6 +33,12 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(result.status, status, body[:200])
         return json.loads(body) if "application/json" in result.getheader("Content-Type") else body
 
+    def test_pages(self):
+        for path in ['/', '/reports', '/compare']:
+            self.assertIn(b'aria-current="page"', self.request(path))
+        self.assertIn(b'fetch(', self.request('/pages.js'))
+        self.request('/pages.py', status=404)
+
     def test_routes(self):
         self.assertIn(b"app.js", self.request("/"))
         self.assertIn(b"fetch(", self.request("/app.js"))

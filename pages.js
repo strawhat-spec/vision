@@ -1,0 +1,107 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, text = '') => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  return item;
+};
+async function api(route = 'state', data) {
+  const res = await fetch('/api/' + route, data === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error || 'Unable to process request');
+  return result;
+}
+function bind(control, action) {
+  if (typeof control === 'string') control = $(control);
+  control.onclick = async () => {
+    control.disabled = true;
+    $('status').textContent = 'Working…';
+    try {
+      const message = await action();
+      $('status').textContent = typeof message === 'string' ? message : 'Updated';
+    } catch (err) {
+      $('status').textContent = err.message;
+    } finally {
+      control.disabled = false;
+    }
+  };
+}
+function button(text, action) {
+  const b = el('button', text);
+  b.className = 'minor';
+  bind(b, action);
+  return b;
+}
+function card(id, heading, text) {
+  const item = el('article');
+  item.append(el('h3', heading), el('p', text));
+  $(id).append(item);
+  return item;
+}
+function bytes(file) {
+  if (file.size > 5242880) throw Error('Choose a file up to 5 MiB');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(Error('File read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+function save(name, content, type = 'text/plain') {
+  const link = el('a');
+  link.href = URL.createObjectURL(new Blob([content], {type}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
+const route=location.pathname.slice(1);
+const feedback=message=>$('status').textContent=message;
+function option(select,label,value){
+  const opt=el('option',label); opt.value=value; select.append(opt);
+}
+function renderList(items,draw){
+  $('list').replaceChildren();
+  for(const item of items)draw(item);
+}
+async function start(){
+  const state=await api();
+
+  $('count').textContent=state.history.length+' recent reports';
+  const load=id=>api('report',{id});
+  const describe=r=>r.size.join(' × ')+' px · Threshold '+r.threshold+' · '+r.regions.length+' regions';
+  if(route==='reports'){
+    renderList(state.history,r=>{
+      const a=card('list','Report '+r.id,r.created+' UTC');
+      const info=el('p');
+      a.append(button('View measurements',async()=>{
+        const report=await load(r.id);
+        info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
+      }),button('Download JSON',async()=>save('report-'+r.id+'.json',JSON.stringify(await load(r.id),null,2),'application/json')),info);
+    });
+  }else if(state.history.length>=2){
+    const selects=[$('left'),$('right')];
+    let version=0;
+    async function compare(){
+      const v=++version;
+      const [a,b]=await Promise.all(selects.map(s=>load(s.value)));
+      if(version!==v)return;
+      renderList([a,b],(r)=>{
+        const c=card('list','Report '+r.id,describe(r));
+        const m=el('progress');m.max=Math.max(1,a.regions.length,b.regions.length);m.value=r.regions.length;
+        m.setAttribute('aria-label','Region count');c.append(m);
+      });
+      $('delta').hidden=false;
+      $('delta').textContent='Change in regions  '+(b.regions.length-a.regions.length)+'  /  Change in threshold  '+(b.threshold-a.threshold);
+    }
+    selects.forEach((s,i)=>{
+      state.history.forEach(r=>option(s,'Report '+r.id,r.id));s.selectedIndex=i;
+      s.onchange=()=>compare().catch(e=>feedback(e.message));
+    });
+    await compare();
+  }
+
+}
+start().catch(e=>feedback(e.message));
