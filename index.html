@@ -1,0 +1,27 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VISION | Computer vision</title><style>*{box-sizing:border-box}body{background:#f5efff;color:#211530;font:17px/1.55 system-ui;margin:0}main{max-width:780px;margin:auto;padding:5vw}h1{margin:5px 0;font-size:40px}button,input,textarea{font:inherit;border-radius:14px;border:1px solid #d7c8ed;padding:10px 14px;max-width:100%;margin:6px 3px}input:not([type=checkbox]),textarea,output{display:block;width:100%;margin:10px 0}textarea{height:155px;font:15px/1.5 monospace}button{background:#5929bb;color:white;cursor:pointer}button:disabled{opacity:.5}output{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border-radius:15px}canvas{width:49%;border-radius:12px}small{color:#6324bc;font-weight:bold}</style><main><small>LOCAL DEMO / COMPUTER VISION</small><h1>VISION</h1><p>Move the threshold to detect edges on the sample, or try a non-person image you own. Processing stays in your browser. No object recognition or OCR.</p><input type=file id=photo accept="image/jpeg,image/png" aria-label="Select image"><div><canvas width=360 height=240 id=before></canvas><canvas width=360 height=240 id=after></canvas></div><label>Edge threshold<input type=range id=level min=1 max=255 value=45></label><output id=out aria-live=polite>Ready. Data resets on reload.</output></main>
+<script>
+const by=id=>document.getElementById(id),report=s=>by('out').textContent=s
+function edges(d,w,h,k){
+ const b=new Uint8ClampedArray(w*h*4),l=i=>.299*d[i]+.587*d[i+1]+.114*d[i+2]
+ let count=0
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ let i=4*(y*w+x),e=x&&y&&Math.hypot(l(i)-l(i-4),l(i)-l(i-4*w))>k
+ if(e)count++
+ b.set(e?[255,179,93,255]:[43,22,76,255],i)
+ }
+ return {b,count}
+}
+function init(){
+ const a=by('before'),c=a.getContext('2d'),b=by('after').getContext('2d')
+ c.fillStyle='#faf6ff';c.fillRect(0,0,360,240);c.fillStyle='#6029bd';c.fillRect(48,64,106,106);c.fillStyle='#f28031';c.beginPath();c.arc(247,120,65,0,Math.PI*2);c.fill()
+ const run=()=>{let r=edges(c.getImageData(0,0,360,240).data,360,240,+by('level').value);b.putImageData(new ImageData(r.b,360,240),0,0);report(r.count+' edge pixels • threshold '+by('level').value)}
+ by('level').oninput=run;run()
+ by('photo').onchange=async e=>{
+ try{let f=e.target.files[0];if(!f||f.size>5000000||!['image/png','image/jpeg'].includes(f.type))throw Error()
+ let img=await createImageBitmap(f),s=Math.min(360/img.width,240/img.height)
+ c.fillStyle='white';c.fillRect(0,0,360,240);c.drawImage(img,(360-img.width*s)/2,(240-img.height*s)/2,img.width*s,img.height*s);img.close();run()
+ }catch{report('Choose a valid JPEG or PNG up to 5 MB.')}}
+}
+
+init()
+</script></html>
