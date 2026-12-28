@@ -1,15 +1,56 @@
-# VISION — Computer vision
+# VISION — Visual inspection
 
-Standalone browser demo by Muhammad Taimoor. Move the threshold to detect edges on the sample, or try a non-person image you own. Processing stays in your browser. No object recognition or OCR.
+**Local development version 0.3** · Muhammad Taimoor
 
-## Run
-Open index.html, or run `python -m http.server 8080 --bind 127.0.0.1` here and visit http://127.0.0.1:8080. Use sample data. Inputs are in memory and reset on reload.
+Inspect PNG, JPEG or short animated GIFs with Pillow, NumPy and SciPy. Classify connected regions by geometry, track centers across frames and export annotated PNG and JSON. English OCR requires Tesseract with English data on PATH.
 
-## Architecture and tests
-The form, browser logic and presentation live in index.html. No external dependencies, database, accounts or server API. Run `node test.mjs` with Node 24 for core checks. Browser UI testing is separate.
+## Start locally
+
+Use Python 3.12 with SQLite support. Run these commands in this repository.
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python server.py
+
+On Windows PowerShell, replace the second command with **.\.venv\Scripts\Activate.ps1**.
+
+Open [the local app](http://127.0.0.1:8103/). Set the PORT environment variable to change the port. Stop with Ctrl+C.
+
+## Workspace pages
+
+- `/` — Inspector
+- `/reports` — Reports
+- `/compare` — Compare
+
+## Try it
+
+Analyze the built-in sample without selecting a file. Enable OCR to read VISION 2026 if available.
+
+## Architecture
+
+- server.py serves the frontend and JSON API over loopback.
+- service.py implements application logic. schema.sql creates version 1 tables in local-data/vision.db on startup.
+- ui.html, app.js and style.css provide the separate frontend.
+- Read current state with GET /api/state. Send JSON via POST to /api/analyze, /api/report, /api/delete. See test_api.py for examples.
+- Run **python -m unittest -v** for real HTTP tests against temporary databases and **node --check app.js** for syntax checks.
+
+## Boundaries
+
+Single-user development server with no accounts, TLS or production isolation. Keep it on loopback. Use trusted sample data. Local data persists unencrypted across restarts. Do not commit local data or environments.
+
+Use non-person images you own. Shape rules and nearest-center tracking are sensitive to motion and lighting. No trained object detector or MP4 support. GIFs accept up to 24 frames at 0.9 megapixels each. Reports store OCR text and coordinates, not original images.
 
 ## Next milestone
-Evaluate licensed models and OCR on labelled non-person samples.
 
-## Publishing
-Use this folder alone as the root of the vision repository. Optional static hosting can serve index.html. Review visibility and license before publishing. No hosting enabled by this package.
+Evaluate a licensed local detector against annotated samples.
+
+## Previous demo
+
+The earlier standalone prototype remains in index.html with node test.mjs for its original smoke tests. It runs independently and does not use the new API. Use **python server.py** for the full local version.
+
+## Release boundary
+
+The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
+
+Run `python -m unittest -v` and `node --check pages.js` before review.

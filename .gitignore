@@ -3,3 +3,6 @@ node_modules/
 local-data/
 *.db
 .DS_Store
+.venv/
+__pycache__/
+*.pyc
