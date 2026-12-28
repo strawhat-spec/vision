@@ -10,40 +10,53 @@
 </head>
 <body>
 <main>
-<nav aria-label="Workspace">
-<b><i aria-hidden="true"></i>VISION</b><span>Computer vision</span>
-<span id="count"></span></nav>
-<header>
-<svg aria-hidden="true" viewBox="0 0 300 170" fill="none" stroke="currentColor">
-<defs><linearGradient id="glow" x2="1" y2="1"><stop stop-color="white"/><stop offset=".45" stop-color="currentColor"/><stop offset="1" stop-color="#ac3b21"/></linearGradient></defs>
-<path transform="rotate(0 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(45 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(90 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(135 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(180 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(225 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(270 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path transform="rotate(315 150 85)" d="M150 5Q185 12 204 34L149 56L117 14Z" fill="url(#glow)"/><path d="M42 40V10H72M230 10H260V40M42 130V160H72M230 160H260V130"/></svg>
-<small>Load · Inspect · Export</small>
-<h1>Visual inspection</h1>
-<p>Inspect shapes, bounding boxes and printed text in local images.</p>
-</header>
-<div class="bar"><strong>Local workspace</strong><div id="status" role="status">Ready</div></div>
-<div class="grid">
-<section>
-<h2>Image settings</h2>
-<p>Leave the file empty to analyze a generated sample. Use non-person images you own. Reports store extracted text and coordinates locally.</p>
-<label>PNG, JPEG or GIF (24 frames max)<input type=file id=photo accept="image/png,image/jpeg,image/gif">
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<path d="M2 11V3H10M22 3H30V11M30 21V29H22M10 29H2V21"/>
+<circle cx="16" cy="16" r="8"/>
+</svg>VISION</b>
+<a href="#work">Canvas</a>
+<a href="#controls">Controls</a>
+<a href="#history">Reports</a>
+<span id="count"></span>
+</nav>
+<div class="workspace">
+<aside id="controls">
+<small>Image lab / 01</small>
+<h1>Inspector</h1>
+<label>Image or GIF · up to 24 frames<input type="file" id="photo" accept="image/png,image/jpeg,image/gif">
 </label>
-<label>Threshold<input type=range min=1 max=254 value=145 id=threshold>
+<p>Leave empty for the sample. Use non-person images you own.</p>
+<label>Threshold &nbsp; <output id="value">145</output>
+<input type="range" id="threshold" min="1" max="254" value="145">
 </label>
 <label>
-<input type=checkbox id=ocr> Read English text</label>
-<button id=run>Analyze image</button>
+<input type="checkbox" id="ocr"> Read English text</label>
+<button id="run">Analyze image ↗</button>
+<div class="bar">
+<small>Local workspace</small>
+<div role="status" id="status">Ready</div></div>
 <h2>Saved reports</h2>
-<div id=history>
+<div id="history" class="empty" data-help="No reports yet."></div>
+</aside>
+<section id="work">
+<div class="bar">
+<h2>Inspection canvas</h2>
+<small id="mode">Sample input</small></div>
+<div class="stage">
+<canvas id="sample" width="720" height="360">
+</canvas>
+<img hidden id="picture" alt="Selected input">
+<div id="overlay"></div>
 </div>
-</section>
-<section>
-<h2>Inspection results</h2>
-<p>Labels describe geometry, not recognized objects. Download the annotation before closing.</p>
-<div id="results" aria-live="polite"></div>
-</section>
-</div>
-<footer>VISION &nbsp; / &nbsp; Data stays on this computer</footer>
+<div class="bar">
+<button class="minor" id="toggle" disabled>Show original</button>
+<small id="regionCount">Geometry analysis</small></div>
+<p>Reports retain text and bounds locally. Save the annotated PNG before closing.</p>
+<div id="results"></div>
+</section></div>
+<footer>VISION &nbsp; / &nbsp; Local data only</footer>
 </main>
 </body>
 </html>
