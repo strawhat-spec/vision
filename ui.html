@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VISION · Visual inspection</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js">
+</script>
+</head>
+<body>
+<main>
+<header>
+<span id="count">
+</span>
+<small>VISION / LOCAL</small>
+<h1>Visual inspection</h1>
+<p>Inspect shapes, bounding boxes and printed text in local images.</p>
+</header>
+<div id="status" role="status">Ready</div>
+<div class="grid">
+<section>
+<h2>Image settings</h2>
+<p>Leave the file empty to analyze a generated sample. Use non-person images you own. Reports store extracted text and coordinates locally.</p>
+<label>PNG, JPEG or GIF (24 frames max)<input type=file id=photo accept="image/png,image/jpeg,image/gif">
+</label>
+<label>Threshold<input type=range min=1 max=254 value=145 id=threshold>
+</label>
+<label>
+<input type=checkbox id=ocr> Read English text</label>
+<button id=run>Analyze image</button>
+<h2>Saved reports</h2>
+<div id=history>
+</div>
+</section>
+<section>
+<h2>Inspection results</h2>
+<p>Labels describe geometry, not recognized objects. Download the annotation before closing.</p>
+<div id=results>
+</div>
+</section>
+</div>
+</main>
+</body>
+</html>
