@@ -42,6 +42,13 @@ with sync_playwright() as pw:
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
  see('#list','720')
+ p.goto(url)
+ metrics=p.evaluate('''async()=>{const c=document.createElement('canvas');c.width=c.height=512
+ const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,512,512);g.fillStyle='black'
+ for(let i=0;i<400;i++)g.fillRect((i%20)*20,Math.floor(i/20)*20,8,8)
+ const r=await api('analyze',{data:c.toDataURL().split(',')[1],threshold:100})
+ return [r.total,r.regions.length,(await api('metrics',{ids:[r.id]}))[0].regions.length]}''')
+ assert metrics==[400,100,400],metrics
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():

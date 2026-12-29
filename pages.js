@@ -71,7 +71,7 @@ async function start(){
 
   $('count').textContent=state.history.length+' recent reports';
   const load=id=>api('report',{id});
-  const describe=r=>r.size.join(' × ')+' px · Threshold '+r.threshold+' · '+r.regions.length+' regions';
+  const describe=r=>r.size.join(' × ')+' px · Threshold '+r.threshold+' · '+(r.total??r.regions.length)+' regions';
   if(route==='reports'){
     renderList(state.history,r=>{
       const a=card('list','Report '+r.id,r.created+' UTC');
@@ -94,7 +94,9 @@ async function start(){
       }
       feedback('Loading measurements…');
       let a,b;
-      try{[a,b]=await Promise.all(selects.map(s=>load(s.value)))}
+      try{[a,b]=typeof storageKey==='string'
+        ?await api('metrics',{ids:selects.map(s=>s.value)})
+        :await Promise.all(selects.map(s=>load(s.value)))}
       catch(error){if(version===v)feedback(error.message);return}
       if(version===v)feedback('');
       if(version!==v)return;
@@ -115,4 +117,5 @@ async function start(){
 
 }
 start().catch(e=>feedback(e.message));
+
 

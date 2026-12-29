@@ -7,6 +7,7 @@ async function api(route='state',data){
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{reports:[],serial:0}
     const result=await processRequest(db,route,data)
+    if(['state', 'report', 'metrics'].includes(route))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
@@ -28,6 +29,13 @@ addEventListener('storage',event=>{
 })
 async function processRequest(db,route,data){
  if(route==='state')return {ocr:false,history:db.reports.map(({id,created})=>({id,created}))}
+ if(route==='metrics'){
+   return data.ids.map(id=>{
+     const r=db.reports.find(item=>item.id===Number(id))
+     requireInput(r,'Report unavailable. Refresh the page.')
+     return {id:r.id,size:r.size,threshold:r.threshold,regions:{length:r.total??r.regions.length}}
+   })
+ }
  if(route==='delete'){db.reports=db.reports.filter(r=>r.id!==data.id);return}
  if(route==='report'){
    const report=db.reports.find(r=>r.id===Number(data.id))

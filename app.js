@@ -76,7 +76,7 @@ function show(result) {
   const {image,...data}=result;
   report=data;
   $('results').replaceChildren();
-  $('regionCount').textContent=data.regions.length+' regions · '+data.milliseconds+' ms';
+  $('regionCount').textContent=(data.total??data.regions.length)+' regions · '+data.milliseconds+' ms';
   $('mode').textContent=image?'Annotated image':'Stored report';
   $('overlay').hidden=false;$('overlay').replaceChildren();
   $('sample').hidden=true;
@@ -96,7 +96,7 @@ function show(result) {
     document.querySelector('.stage').getAnimations({subtree:true}).forEach(a=>{a.cancel();a.play()});
   }
   $('results').append(button('Export JSON',()=>save('report.json',JSON.stringify(data,null,2),'application/json')));
-  card('results',data.regions.length+' regions · '+data.milliseconds+' ms',data.text||'No OCR text');
+  card('results',(data.total??data.regions.length)+' regions · '+data.milliseconds+' ms',data.text||'No OCR text');
   if (Object.keys(data.tracks).length) card('results','Motion tracks',Object.keys(data.tracks).length+' tracks • green trails on the last frame');
   data.regions.forEach((r,i)=>card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')));
 }
