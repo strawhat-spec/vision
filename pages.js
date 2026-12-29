@@ -86,7 +86,17 @@ async function start(){
     let version=0;
     async function compare(){
       const v=++version;
-      const [a,b]=await Promise.all(selects.map(s=>load(s.value)));
+      $('list').replaceChildren();
+      $('delta').hidden=true;
+      if(selects[0].value===selects[1].value){
+        feedback('Choose two different reports to compare.');
+        return;
+      }
+      feedback('Loading measurements…');
+      let a,b;
+      try{[a,b]=await Promise.all(selects.map(s=>load(s.value)))}
+      catch(error){if(version===v)feedback(error.message);return}
+      if(version===v)feedback('');
       if(version!==v)return;
       renderList([a,b],(r)=>{
         const c=card('list','Report '+r.id,describe(r));
@@ -105,3 +115,4 @@ async function start(){
 
 }
 start().catch(e=>feedback(e.message));
+
