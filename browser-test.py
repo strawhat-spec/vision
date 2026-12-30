@@ -85,6 +85,8 @@ with sync_playwright() as pw:
  import json
  with p.expect_download() as pair: click('button:text("Save comparison JSON")')
  summary=json.loads(pair.value.path().read_text())
+ see('#delta','Comparison 64 px²')
+ assert summary['largestRetainedPixels']['comparison']==64
  assert summary['baseline']['report']==2 and summary['comparison']['regionsPerMegapixel']==1525.88
  base=summary['baseline']
  density=base['regions']*1e6/(base['width']*base['height'])

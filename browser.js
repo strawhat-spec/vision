@@ -33,7 +33,9 @@ async function processRequest(db,route,data){
    return data.ids.map(id=>{
      const r=db.reports.find(item=>item.id===Number(id))
      requireInput(r,'Report unavailable. Refresh the page.')
-     return {id:r.id,size:r.size,threshold:r.threshold,regions:{length:r.total??r.regions.length}}
+     const largestArea=r.regions.length&&r.regions.every(x=>Number.isFinite(x.area))
+       ?r.regions.reduce((max,x)=>Math.max(max,x.area),0):null
+     return {id:r.id,size:r.size,threshold:r.threshold,largestArea,regions:{length:r.total??r.regions.length}}
    })
  }
  if(route==='delete'){db.reports=db.reports.filter(r=>r.id!==data.id);return}
