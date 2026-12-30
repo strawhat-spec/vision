@@ -51,6 +51,9 @@ with sync_playwright() as pw:
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
  see('#list','720')
+ click('a:text("Use as baseline") >> nth=1')
+ p.wait_for_selector('#delta button')
+ assert p.input_value('#left')=='1' and p.input_value('#right')=='2'
  p.goto(url)
  metrics=p.evaluate('''async()=>{const c=document.createElement('canvas');c.width=c.height=512
  const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,512,512);g.fillStyle='black'
