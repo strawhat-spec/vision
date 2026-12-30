@@ -54,12 +54,18 @@ with sync_playwright() as pw:
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
  see('#list','720')
+ click('button:text("Set reference region")')
+ see('.region-map','Choose another region')
  p.get_by_label('Inspect region').select_option(index=1)
+ see('.region-map','px apart · Area change')
  see('.region-map [role=status]','Region 2')
  with p.expect_download() as annotated:click('button:text("Save marked map")')
  assert annotated.value.suggested_filename.endswith('-region-2.png')
  png=annotated.value.path().read_bytes()
  assert png[:8]==bytes.fromhex('89504e470d0a1a0a') and int.from_bytes(png[16:20],'big')==640
+ assert int.from_bytes(png[20:24],'big')==420
+ click('button:text("Clear reference region")')
+ assert 'px apart' not in p.inner_text('.region-map')
  assert p.locator('.region-map canvas').count()==1
  click('button:text("View measurements") >> nth=0')
  see('.region-map [role=status]','Region 1')
