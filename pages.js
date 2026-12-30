@@ -178,7 +178,12 @@ async function start(){
       $('delta').append(el('p','Density change · '+(difference>0?'+':'')+difference.toFixed(2)+' regions per megapixel'))
       const csv=['report,width,height,threshold,regions',...rows.map(row=>Object.values(row).map(Number).join(','))].join('\r\n')
       $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
-
+      $('delta').append(button('Save comparison JSON',async()=>{
+        const report=(row,r)=>({...row,regionsPerMegapixel:Number(density(r).toFixed(2))})
+        const summary={baseline:report(rows[0],a),comparison:report(rows[1],b),
+          change:{regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
+        save('comparison.json',JSON.stringify(summary,null,2),'application/json')
+      }))
     }
     selects.forEach((s,i)=>{
       state.history.forEach(r=>option(s,'Report '+r.id,r.id));s.selectedIndex=i;
