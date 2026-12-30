@@ -88,6 +88,14 @@ with sync_playwright() as pw:
  see('#delta','Comparison 64 px²')
  see('#delta','Comparison 0.0244%')
  assert summary['largestRegionPercent']['comparison']==0.0244
+ shares=summary['largestRegionPercent']
+ diff=summary['change']['sharePercentagePoints']
+ assert diff==round(shares['comparison']-shares['baseline'],4)
+ see('#delta','percentage points')
+ click('#swap')
+ with p.expect_download() as flipped:click('button:text("Save comparison JSON")')
+ assert json.loads(flipped.value.path().read_text())['change']['sharePercentagePoints']==-diff
+ click('#swap')
  assert summary['largestRetainedPixels']['comparison']==64
  assert summary['baseline']['report']==2 and summary['comparison']['regionsPerMegapixel']==1525.88
  base=summary['baseline']
