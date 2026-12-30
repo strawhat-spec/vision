@@ -75,6 +75,13 @@ with sync_playwright() as pw:
  with p.expect_download() as saved: click('button:text("Export measurements CSV")')
  archive=saved.value.path().read_text().splitlines()
  assert len(archive)==4 and archive[1]=='3,512,512,100,400,1525.88'
+ p.check('input[value="1"]')
+ p.check('input[value="3"]')
+ with p.expect_download() as subset: click('button:text("Export selected CSV (2)")')
+ assert subset.value.path().read_text().splitlines()==[archive[0],archive[1],archive[3]]
+ click('button:text("Clear selection")')
+ assert p.locator('#list input:checked').count()==0
+ assert p.is_visible('button:text("Export measurements CSV")')
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
