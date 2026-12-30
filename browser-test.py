@@ -66,6 +66,10 @@ with sync_playwright() as pw:
  assert p.locator('#list progress').first.get_attribute('value')=='400'
  click('#swap')
  see('#delta','Comparison 1525.88')
+ p.goto(url+'/reports')
+ with p.expect_download() as saved: click('button:text("Export measurements CSV")')
+ archive=saved.value.path().read_text().splitlines()
+ assert len(archive)==4 and archive[1]=='3,512,512,100,400,1525.88'
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
