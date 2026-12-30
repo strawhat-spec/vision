@@ -44,6 +44,10 @@ with sync_playwright() as pw:
  assert len(lines)==3 and lines[0]=='report,width,height,threshold,regions'
  assert lines[1].startswith('2,720,360,') and lines[2].startswith('1,720,360,')
  see('#delta','threshold')
+ click('#swap')
+ assert p.input_value('#left')=='1' and p.input_value('#right')=='2'
+ with p.expect_download() as reverse: click('#delta button')
+ assert reverse.value.path().read_text().splitlines()==[lines[0],lines[2],lines[1]]
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
  see('#list','720')
