@@ -56,6 +56,9 @@ with sync_playwright() as pw:
  see('#list','720')
  click('button:text("Set reference region")')
  see('.region-map','Choose another region')
+ click('button:text("Find nearest region")')
+ assert p.get_by_label('Inspect region').evaluate('el=>el.selectedIndex')>0
+ see('.region-map','px apart')
  p.get_by_label('Inspect region').select_option(index=1)
  see('.region-map','px apart · Area change')
  see('.region-map [role=status]','Region 2')
