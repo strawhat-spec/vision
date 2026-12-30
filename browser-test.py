@@ -38,6 +38,11 @@ with sync_playwright() as pw:
  p.select_option('#right','2')
  assert p.is_hidden('#delta')
  p.select_option('#right','1')
+ p.wait_for_selector('#delta button')
+ with p.expect_download() as comparison: click('#delta button')
+ lines=comparison.value.path().read_text().splitlines()
+ assert len(lines)==3 and lines[0]=='report,width,height,threshold,regions'
+ assert lines[1].startswith('2,720,360,') and lines[2].startswith('1,720,360,')
  see('#delta','threshold')
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
