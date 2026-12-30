@@ -98,7 +98,12 @@ function show(result) {
   $('results').append(button('Export JSON',()=>save('report.json',JSON.stringify(data,null,2),'application/json')));
   card('results',(data.total??data.regions.length)+' regions · '+data.milliseconds+' ms',data.text||'No OCR text');
   if (Object.keys(data.tracks).length) card('results','Motion tracks',Object.keys(data.tracks).length+' tracks • green trails on the last frame');
-  data.regions.forEach((r,i)=>card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')));
+  data.regions.forEach((r,i)=>{
+    const [, ,width,height]=r.box
+    const measured=Number.isFinite(r.area)&&width>0&&height>0
+    const detail=measured?' · Area '+r.area+' px² · Box coverage '+(100*r.area/(width*height)).toFixed(1)+'%':''
+    card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
+  });
 }
 bind('run',async ()=>{
   const f=$('photo').files[0];
