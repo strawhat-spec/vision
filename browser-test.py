@@ -79,6 +79,9 @@ with sync_playwright() as pw:
  p.check('input[value="3"]')
  with p.expect_download() as subset: click('button:text("Export selected CSV (2)")')
  assert subset.value.path().read_text().splitlines()==[archive[0],archive[1],archive[3]]
+ click('button:text("Invert selection")')
+ with p.expect_download() as inverse: click('button:text("Export selected CSV (1)")')
+ assert inverse.value.path().read_text().splitlines()==[archive[0],archive[2]]
  click('button:text("Clear selection")')
  assert p.locator('#list input:checked').count()==0
  assert p.is_visible('button:text("Export measurements CSV")')

@@ -99,10 +99,21 @@ async function start(){
         clear.disabled=!selected.size
         exportCsv.textContent=selected.size?'Export selected CSV ('+selected.size+')':'Export measurements CSV'
       }
-      document.querySelector('.rail').append(exportCsv,clear)
+      const invert=el('button','Invert selection')
+      const ids=new Map(state.history.map(r=>[String(r.id),r.id]))
+      invert.onclick=()=>{
+        for(const input of document.querySelectorAll('#list input[type=checkbox]')){
+          const id=ids.get(input.value)
+          input.checked=!selected.has(id)
+          if(input.checked)selected.add(id)
+          else selected.delete(id)
+        }
+        syncSelection()
+      }
+      document.querySelector('.rail').append(exportCsv,invert,clear)
       $('list').onchange=e=>{
         if(e.target.type!=='checkbox')return
-        const id=state.history.find(r=>String(r.id)===e.target.value)?.id
+        const id=ids.get(e.target.value)
         if(id==null)return
         if(e.target.checked)selected.add(id)
         else selected.delete(id)
