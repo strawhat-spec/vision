@@ -147,6 +147,37 @@ with sync_playwright() as pw:
    p.wait_for_function("document.querySelector('#count').textContent.length>0")
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
  assert not errors,errors
+ # Opt-in image and threshold recovery; analysis clears the matching draft.
+ import base64
+ r=b.new_page()
+ r.goto(url)
+ r.locator('#threshold').press('ArrowRight')
+ threshold=r.input_value('#threshold')
+ encoded=r.evaluate("""()=>{const c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);return c.toDataURL().split(',')[1]}""")
+ source={"name":"draft.png","mimeType":"image/png","buffer":base64.b64decode(encoded)}
+ r.check('#keepImageDraft')
+ r.set_input_files('#photo',source)
+ r.locator('#draftStatus').filter(has_text='Image draft saved').wait_for()
+ r.reload()
+ r.locator('#draftStatus').filter(has_text='image draft restored').wait_for()
+ assert r.input_value('#threshold')==threshold
+ assert r.locator('#photo').evaluate("(e)=>e.files[0].name")=='draft.png'
+ r.click('#run')
+ r.locator('#history').filter(has_text='Report 1').wait_for()
+ r.reload()
+ assert r.input_value('#threshold')=='145'
+ assert r.locator('#photo').evaluate("(e)=>e.files.length")==0
+ r.set_input_files('#photo',source)
+ r.reload()
+ assert r.locator('#photo').evaluate("(e)=>e.files.length")==0
+ r.check('#keepImageDraft')
+ r.set_input_files('#photo',source)
+ r.locator('#draftStatus').filter(has_text='Image draft saved').wait_for()
+ r.click('#discardDraft')
+ r.locator('#draftStatus').filter(has_text='draft discarded').wait_for()
+ r.reload()
+ assert r.locator('#photo').evaluate("(e)=>e.files.length")==0
+ r.close()
  q=b.new_page()
  q.goto(url)
  assert q.evaluate("!localStorage.getItem(storageKey)||localStorage.getItem(storageKey)!=="+repr(p.evaluate("localStorage.getItem(storageKey)")))

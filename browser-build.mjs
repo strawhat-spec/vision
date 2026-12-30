@@ -5,6 +5,7 @@ for(const page of ['ui',...pages]){
  const html=read(page+'.html','utf8')
    .replace('<script defer','<script defer src="/browser.js"></script><script defer')
    .replace('</nav>','</nav><aside class="storage">Saved in this browser only · Use non-sensitive data. <button id="eraseLocal" class="minor">Clear local data</button></aside>')
+   .replace('<button id="run">','<label><input type="checkbox" id="keepImageDraft"> Keep selected image locally as an unfinished draft</label><p id="draftStatus" role="status" class="draft-status">Unsubmitted edits can be recovered on this browser.</p><button type="button" id="discardDraft" class="minor">Discard draft</button><button id="run">')
    .replace('Image or GIF · up to 24 frames','PNG or JPEG · up to 5 MiB')
    .replace('image/jpeg,image/gif','image/jpeg')
    .replace('Read English text','OCR and GIF tracking require the Python app')
@@ -16,7 +17,7 @@ for (const file of ['app.js','pages.js']){
  write('public/'+file,src.slice(0,src.indexOf('async function api('))+src.slice(src.indexOf('function bind(')).replace('Install Tesseract for OCR','On-device analysis'))
 }
 copyFileSync('browser.js','public/browser.js')
-write('public/style.css',read('style.css','utf8')+'\n.storage{font-size:13px;padding:10px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.storage button{font-size:12px;padding:6px 12px}article,p,button{overflow-wrap:anywhere} @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}')
+write('public/style.css',read('style.css','utf8')+'\n.storage{font-size:13px;padding:10px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.storage button{font-size:12px;padding:6px 12px}article,p,button{overflow-wrap:anywhere}.draft-status{font-size:12px;margin:8px 0;overflow-wrap:anywhere}#discardDraft{margin:0 0 8px} @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}')
 write('public/_headers',`/*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
   Referrer-Policy: no-referrer
