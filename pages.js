@@ -73,9 +73,11 @@ async function start(){
   const load=id=>api('report',{id});
   const describe=r=>r.size.join(' × ')+' px · Threshold '+r.threshold+' · '+(r.total??r.regions.length)+' regions';
   if(route==='reports'){
+    const selected=new Set()
+    let exportCsv
     if(state.history.length){
-      document.querySelector('.rail').append(button('Export measurements CSV',async()=>{
-        const reports=state.history
+      exportCsv=button('Export measurements CSV',async()=>{
+        const reports=state.history.filter(r=>!selected.size||selected.has(r.id))
         const rows=['report,width,height,threshold,regions,regions_per_megapixel']
         const metrics=typeof storageKey==='string'?await api('metrics',{ids:reports.map(r=>r.id)}):null
         for(const [i,item] of reports.entries()){
@@ -85,11 +87,37 @@ async function start(){
           rows.push([report.id,width,height,report.threshold,count,(count*1e6/(width*height)).toFixed(2)].join(','))
         }
         save('measurements.csv',rows.join('\r\n'),'text/csv')
-      }))
+      })
+      const clear=el('button','Clear selection')
+      clear.disabled=true
+      clear.onclick=()=>{
+        selected.clear()
+        for(const input of document.querySelectorAll('#list input[type=checkbox]'))input.checked=false
+        syncSelection()
+      }
+      function syncSelection(){
+        clear.disabled=!selected.size
+        exportCsv.textContent=selected.size?'Export selected CSV ('+selected.size+')':'Export measurements CSV'
+      }
+      document.querySelector('.rail').append(exportCsv,clear)
+      $('list').onchange=e=>{
+        if(e.target.type!=='checkbox')return
+        const id=state.history.find(r=>String(r.id)===e.target.value)?.id
+        if(id==null)return
+        if(e.target.checked)selected.add(id)
+        else selected.delete(id)
+        syncSelection()
+      }
     }
     renderList(state.history,r=>{
       const a=card('list','Report '+r.id,r.created+' UTC');
       const info=el('p');
+      const label=el('label'),pick=el('input')
+      pick.type='checkbox'
+      pick.value=String(r.id)
+      pick.style.width='auto'
+      label.append(pick,' Include report '+r.id+' in CSV')
+      a.append(label)
       if(state.history.length>1){
         const baseline=el('a','Use as baseline')
         baseline.href='/compare#baseline-'+r.id
