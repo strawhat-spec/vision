@@ -30,6 +30,8 @@ with sync_playwright() as pw:
   p.locator(selector).filter(has_text=text).first.wait_for()
  click('#run')
  see('#results','Rectangular')
+ see('#results','Area 24920 px² · Box coverage 100.0%')
+ see('#results','Oval-like')
  p.locator('#threshold').press('ArrowRight')
  click('#run')
  see('#history','Report 2')
@@ -39,6 +41,7 @@ with sync_playwright() as pw:
  assert p.is_hidden('#delta')
  p.select_option('#right','1')
  p.wait_for_selector('#delta button')
+ p.evaluate("async()=>{if(document.activeViewTransition)await document.activeViewTransition.finished}")
  with p.expect_download() as comparison: click('#delta button:text("Export comparison CSV")')
  lines=comparison.value.path().read_text().splitlines()
  assert len(lines)==3 and lines[0]=='report,width,height,threshold,regions'
@@ -53,6 +56,7 @@ with sync_playwright() as pw:
  see('#list','720')
  click('a:text("Use as baseline") >> nth=1')
  p.wait_for_selector('#delta button')
+ p.evaluate("async()=>{if(document.activeViewTransition)await document.activeViewTransition.finished}")
  assert p.input_value('#left')=='1' and p.input_value('#right')=='2'
  p.goto(url)
  metrics=p.evaluate('''async()=>{const c=document.createElement('canvas');c.width=c.height=512
