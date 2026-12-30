@@ -174,6 +174,11 @@ async function start(){
       if(a.size.join()!==b.size.join())$('delta').append(el('p','Different resolutions. Region counts may change with image scale.'))
       const density=r=>count(r)*1e6/(r.size[0]*r.size[1])
       $('delta').append(el('p','Regions per megapixel · Baseline '+density(a).toFixed(2)+' · Comparison '+density(b).toFixed(2)))
+      const area=r=>r.largestArea??(Array.isArray(r.regions)&&r.regions.length&&r.regions.every(x=>Number.isFinite(x.area))
+        ?r.regions.reduce((max,x)=>Math.max(max,x.area),0):null)
+      const largest=[a,b].map(area)
+      const label=v=>v===null?'Unavailable':v+' px²'
+      $('delta').append(el('p','Largest retained region · Baseline '+label(largest[0])+' · Comparison '+label(largest[1])))
       const difference=density(b)-density(a)
       $('delta').append(el('p','Density change · '+(difference>0?'+':'')+difference.toFixed(2)+' regions per megapixel'))
       const relative=density(a)>0?Number((100*difference/density(a)).toFixed(2)):null
@@ -182,7 +187,7 @@ async function start(){
       $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
       $('delta').append(button('Save comparison JSON',async()=>{
         const report=(row,r)=>({...row,regionsPerMegapixel:Number(density(r).toFixed(2))})
-        const summary={baseline:report(rows[0],a),comparison:report(rows[1],b),
+        const summary={largestRetainedPixels:{baseline:largest[0],comparison:largest[1]},baseline:report(rows[0],a),comparison:report(rows[1],b),
           change:{densityPercent:relative,regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
         save('comparison.json',JSON.stringify(summary,null,2),'application/json')
       }))
