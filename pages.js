@@ -73,6 +73,20 @@ async function start(){
   const load=id=>api('report',{id});
   const describe=r=>r.size.join(' × ')+' px · Threshold '+r.threshold+' · '+(r.total??r.regions.length)+' regions';
   if(route==='reports'){
+    if(state.history.length){
+      document.querySelector('.rail').append(button('Export measurements CSV',async()=>{
+        const reports=state.history
+        const rows=['report,width,height,threshold,regions,regions_per_megapixel']
+        const metrics=typeof storageKey==='string'?await api('metrics',{ids:reports.map(r=>r.id)}):null
+        for(const [i,item] of reports.entries()){
+          const report=metrics?metrics[i]:await load(item.id)
+          const [width,height]=report.size
+          const count=report.total??report.regions.length
+          rows.push([report.id,width,height,report.threshold,count,(count*1e6/(width*height)).toFixed(2)].join(','))
+        }
+        save('measurements.csv',rows.join('\r\n'),'text/csv')
+      }))
+    }
     renderList(state.history,r=>{
       const a=card('list','Report '+r.id,r.created+' UTC');
       const info=el('p');
