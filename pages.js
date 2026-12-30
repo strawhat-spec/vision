@@ -169,7 +169,22 @@ async function start(){
             if(i>=0){pick.selectedIndex=i;drawMap()}
           }
           pick.onchange=drawMap
-          panel.append(el('h3','Region map'),map,pick,caption)
+          const exportMap=button('Save marked map',async()=>{
+            const image=el('canvas')
+            image.width=map.width;image.height=map.height+72
+            const paint=image.getContext('2d')
+            paint.fillStyle='#101c2b'
+            paint.fillRect(0,0,image.width,image.height)
+            paint.drawImage(map,0,0)
+            paint.fillStyle='#ffe695';paint.font='bold 16px sans-serif'
+            paint.fillText('VISION   /   Report '+report.id+'   /   '+w+' × '+h+' px   /   Region map',16,map.height+26,608)
+            paint.fillStyle='#ffffff';paint.font='15px sans-serif'
+            paint.fillText(caption.textContent,16,map.height+52,608)
+            const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'))
+            if(!blob)throw Error('Image export unavailable.')
+            save('map-'+report.id+'-region-'+(pick.selectedIndex+1)+'.png',blob,'image/png')
+          })
+          panel.append(el('h3','Region map'),map,pick,caption,exportMap)
           a.append(panel);drawMap()
         }
         info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
