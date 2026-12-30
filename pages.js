@@ -76,6 +76,11 @@ async function start(){
     renderList(state.history,r=>{
       const a=card('list','Report '+r.id,r.created+' UTC');
       const info=el('p');
+      if(state.history.length>1){
+        const baseline=el('a','Use as baseline')
+        baseline.href='/compare#baseline-'+r.id
+        a.append(baseline)
+      }
       a.append(button('View measurements',async()=>{
         const report=await load(r.id);
         info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
@@ -119,6 +124,11 @@ async function start(){
       state.history.forEach(r=>option(s,'Report '+r.id,r.id));s.selectedIndex=i;
       s.onchange=()=>compare().catch(e=>feedback(e.message));
     });
+    const baseline=state.history.findIndex(r=>location.hash==='#baseline-'+r.id)
+    if(baseline>=0){
+      selects[0].selectedIndex=baseline
+      selects[1].selectedIndex=baseline===0?1:0
+    }
     $('swap').disabled=false
     bind($('swap'),async()=>{
       const [left,right]=selects
