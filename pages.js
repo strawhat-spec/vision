@@ -176,12 +176,14 @@ async function start(){
       $('delta').append(el('p','Regions per megapixel · Baseline '+density(a).toFixed(2)+' · Comparison '+density(b).toFixed(2)))
       const difference=density(b)-density(a)
       $('delta').append(el('p','Density change · '+(difference>0?'+':'')+difference.toFixed(2)+' regions per megapixel'))
+      const relative=density(a)>0?Number((100*difference/density(a)).toFixed(2)):null
+      $('delta').append(el('p','Relative density change · '+(relative===null?'Unavailable with zero baseline':(relative>0?'+':'')+relative+'%')))
       const csv=['report,width,height,threshold,regions',...rows.map(row=>Object.values(row).map(Number).join(','))].join('\r\n')
       $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
       $('delta').append(button('Save comparison JSON',async()=>{
         const report=(row,r)=>({...row,regionsPerMegapixel:Number(density(r).toFixed(2))})
         const summary={baseline:report(rows[0],a),comparison:report(rows[1],b),
-          change:{regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
+          change:{densityPercent:relative,regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
         save('comparison.json',JSON.stringify(summary,null,2),'application/json')
       }))
     }
