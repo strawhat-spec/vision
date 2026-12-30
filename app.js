@@ -57,6 +57,25 @@ function save(name, content, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
 let report;
+const recovering=typeof draftRead==='function'
+let imageEpoch=0,imageQueue=Promise.resolve()
+const thresholdDraft=()=>Number($('threshold').value)
+function queueImage(mode,file,epoch){
+  imageQueue=imageQueue.catch(()=>{}).then(()=>imageDraft(mode,file))
+  imageQueue.then(()=>{if(epoch===imageEpoch)draftNotice(mode==='put'?'Image draft saved on this device.':'Image draft cleared.')},
+    ()=>{if(epoch===imageEpoch)draftNotice('Image draft storage unavailable. Keep the original file.')})
+  return imageQueue
+}
+function saveImageDraft(){
+  if(!recovering)return
+  const f=$('photo').files[0],epoch=++imageEpoch
+  if($('keepImageDraft').checked&&f){
+    if(f.size>5242880||!['image/png','image/jpeg'].includes(f.type)){
+      queueImage('delete',null,epoch);draftNotice('Choose a PNG or JPEG up to 5 MiB to save as a draft.');return
+    }
+    queueImage('put',f,epoch)
+  }else queueImage('delete',null,epoch)
+}
 async function refresh() {
   const state = await api();
   $('ocr').disabled = !state.ocr;
@@ -106,7 +125,7 @@ function show(result) {
   });
 }
 bind('run',async ()=>{
-  const f=$('photo').files[0];
+  const f=$('photo').files[0],submittedThreshold=thresholdDraft(),epoch=imageEpoch;
   let data;
   if (f) data=await bytes(f);
   else {
@@ -118,7 +137,14 @@ bind('run',async ()=>{
     g.font='bold 54px sans-serif';g.fillText('VISION 2026',150,300);
     data=canvas.toDataURL().split(',')[1];
   }
-  show(await api('analyze',{data,threshold:+$('threshold').value,ocr:$('ocr').checked}));
+  show(await api('analyze',{data,threshold:submittedThreshold,ocr:$('ocr').checked}));
+  if(recovering){
+    draftRemove('threshold',submittedThreshold)
+    if(imageEpoch===epoch&&$('photo').files[0]===f){
+      $('keepImageDraft').checked=false
+      try{await queueImage('delete',null,++imageEpoch)}catch{}
+    }
+  }
   await refresh();
 });
 
@@ -129,7 +155,16 @@ const sample=$('sample').getContext('2d');
 sample.fillStyle='white';sample.fillRect(0,0,720,360);
 sample.fillStyle='#192244';sample.fillRect(62,48,178,140);sample.beginPath();sample.arc(485,117,78,0,Math.PI*2);sample.fill();
 sample.font='bold 54px sans-serif';sample.fillText('VISION 2026',150,300);
-$('threshold').oninput=()=>$('value').value=$('threshold').value;
+$('threshold').oninput=()=>{
+  $('value').value=$('threshold').value
+  if(recovering)draftWrite('threshold',thresholdDraft())
+};
+if(recovering){
+  const value=draftRead('threshold')
+  if(Number.isInteger(value)&&value>=1&&value<=254){
+    $('threshold').value=value;$('value').value=value;draftNotice('Threshold draft restored.')
+  }
+}
 function resetView(){
   $('sample').hidden=Boolean($('photo').files.length);
   $('picture').hidden=!$('sample').hidden;
@@ -139,6 +174,7 @@ function resetView(){
   $('regionCount').textContent='Geometry analysis';
 }
 $('photo').onchange=async()=>{
+  saveImageDraft();
   const f=$('photo').files[0];
   $('results').replaceChildren();resetView();
   if(f)try{$('picture').src='data:'+f.type+';base64,'+await bytes(f)}catch(e){$('status').textContent=e.message}
@@ -151,3 +187,25 @@ $('toggle').onclick=()=>{
   $('mode').textContent=original?'Source image':'Annotated image';
   $('toggle').textContent=original?'Show annotation':'Show original';
 };
+
+if(recovering){
+  $('keepImageDraft').onchange=saveImageDraft
+  $('discardDraft').onclick=async()=>{
+    draftRemove('threshold')
+    $('threshold').value=145;$('value').value=145
+    $('keepImageDraft').checked=false;$('photo').value=''
+    $('results').replaceChildren();resetView()
+    try{await queueImage('delete',null,++imageEpoch);draftNotice('Image and threshold draft discarded.')}catch{}
+  }
+  const epoch=imageEpoch
+  imageDraft('read').then(async f=>{
+    if(imageEpoch!==epoch||!f||!(f instanceof File)||f.size>5242880||!['image/png','image/jpeg'].includes(f.type))return
+    const transfer=new DataTransfer()
+    transfer.items.add(f);$('photo').files=transfer.files;$('keepImageDraft').checked=true
+    resetView()
+    const encoded=await bytes(f)
+    if(imageEpoch!==epoch)return
+    $('picture').src='data:'+f.type+';base64,'+encoded
+    draftNotice('Unsubmitted image draft restored.')
+  }).catch(()=>draftNotice('Could not restore image draft. Reselect the original file.'))
+}

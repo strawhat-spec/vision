@@ -54,3 +54,7 @@ The earlier standalone prototype remains in index.html with node test.mjs for it
 The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
 
 Run `python -m unittest -v` and `node --check pages.js` before review.
+
+## Browser unfinished-work recovery
+
+Threshold changes recover after reload. Opt in to Keep selected image locally to retain an unfinished PNG/JPEG (up to 5 MiB) in IndexedDB; otherwise reselect the image. A successful analysis or Discard draft clears the matching draft. Saved reports still omit the original image. Drafts are unencrypted, local to the browser profile and not synced. Simultaneous edits to the same draft in multiple tabs may replace each other. Clear local data removes drafts as well as submitted records. Use only non-sensitive sample data.
