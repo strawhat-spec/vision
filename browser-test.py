@@ -86,6 +86,10 @@ with sync_playwright() as pw:
  with p.expect_download() as pair: click('button:text("Save comparison JSON")')
  summary=json.loads(pair.value.path().read_text())
  assert summary['baseline']['report']==2 and summary['comparison']['regionsPerMegapixel']==1525.88
+ base=summary['baseline']
+ density=base['regions']*1e6/(base['width']*base['height'])
+ assert summary['change']['densityPercent']==(round(100*(400e6/512**2-density)/density,2) if density else None)
+ see('#delta','Relative density change')
  assert summary['change']['regions']==400-summary['baseline']['regions']
  assert set(summary['comparison'])=={'report','width','height','threshold','regions','regionsPerMegapixel'}
  assert p.url.endswith('#pair-2-3')
