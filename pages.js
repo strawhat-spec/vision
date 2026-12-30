@@ -182,6 +182,9 @@ async function start(){
       const share=[a,b].map((r,i)=>largest[i]===null?null:Number((100*largest[i]/(r.size[0]*r.size[1])).toFixed(4)))
       const percentLabel=v=>v===null?'Unavailable':v+'%'
       $('delta').append(el('p','Largest region as share of image · Baseline '+percentLabel(share[0])+' · Comparison '+percentLabel(share[1])))
+      const shareChange=share.includes(null)?null:Number((share[1]-share[0]).toFixed(4))
+      $('delta').append(el('p','Change in image share · '+(shareChange===null?'Unavailable':
+        (shareChange>0?'+':'')+shareChange+' percentage points')))
       const difference=density(b)-density(a)
       $('delta').append(el('p','Density change · '+(difference>0?'+':'')+difference.toFixed(2)+' regions per megapixel'))
       const relative=density(a)>0?Number((100*difference/density(a)).toFixed(2)):null
@@ -191,7 +194,7 @@ async function start(){
       $('delta').append(button('Save comparison JSON',async()=>{
         const report=(row,r)=>({...row,regionsPerMegapixel:Number(density(r).toFixed(2))})
         const summary={largestRegionPercent:{baseline:share[0],comparison:share[1]},largestRetainedPixels:{baseline:largest[0],comparison:largest[1]},baseline:report(rows[0],a),comparison:report(rows[1],b),
-          change:{densityPercent:relative,regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
+          change:{sharePercentagePoints:shareChange,densityPercent:relative,regions:delta,threshold:b.threshold-a.threshold,regionsPerMegapixel:Number(difference.toFixed(2))}}
         save('comparison.json',JSON.stringify(summary,null,2),'application/json')
       }))
     }
