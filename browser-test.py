@@ -61,6 +61,17 @@ with sync_playwright() as pw:
  const r=await api('analyze',{data:c.toDataURL().split(',')[1],threshold:100})
  return [r.total,r.regions.length,(await api('metrics',{ids:[r.id]}))[0].regions.length]}''')
  assert metrics==[400,100,400],metrics
+ ranked=p.evaluate("""async()=>{
+   const canvas=document.createElement('canvas')
+   canvas.width=canvas.height=512
+   const g=canvas.getContext('2d')
+   g.fillStyle='white';g.fillRect(0,0,512,512);g.fillStyle='black'
+   for(let i=0;i<1600;i++)g.fillRect(i%40*12,Math.floor(i/40)*12,5,5)
+   g.fillRect(0,490,20,20)
+   const report=await processRequest({serial:0,reports:[]},'analyze',{data:canvas.toDataURL().split(',')[1],threshold:100})
+   return [report.total,report.regions.length,report.regions[0].area,report.regions[99].box]
+ }""")
+ assert ranked==[1601,100,400,[216,24,5,5]],ranked
  p.goto(url+'/compare')
  see('#delta','Baseline 1525.88')
  assert p.locator('#list progress').first.get_attribute('value')=='400'

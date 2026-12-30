@@ -53,7 +53,9 @@ async function processRequest(db,route,data){
  g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(image,0,0,w,h);image.close()
  const pixels=g.getImageData(0,0,w,h).data,mask=new Uint8Array(w*h),queue=new Uint32Array(w*h)
  for(let i=0;i<mask.length;i++)mask[i]=(.299*pixels[4*i]+.587*pixels[4*i+1]+.114*pixels[4*i+2])<data.threshold
+ // Keep the largest 100 regions in stable area order while scanning.
  const regions=[]
+ let total=0
  function push(q,tail){if(mask[q]){mask[q]=0;queue[tail++]=q}return tail}
  for(let i=0;i<mask.length;i++){
    if(!mask[i])continue
@@ -67,12 +69,18 @@ async function processRequest(db,route,data){
      if(y<h-1)tail=push(p+w,tail)
    }
    if(tail<20)continue
+   total++
+   if(regions.length===100&&tail<=regions[99].area)continue
+   let lo=0,hi=regions.length
+   while(lo<hi){
+     const mid=(lo+hi)>>>1
+     if(regions[mid].area>=tail)lo=mid+1
+     else hi=mid
+   }
+   if(regions.length===100)regions.pop()
    const width=r-l+1,height=b-t+1,fill=tail/(width*height)
-   regions.push({box:[l,t,width,height],area:tail,label:fill>.94?'Rectangular':fill>.72&&fill<.84?'Oval-like':'Irregular'})
+   regions.splice(lo,0,{box:[l,t,width,height],area:tail,label:fill>.94?'Rectangular':fill>.72&&fill<.84?'Oval-like':'Irregular'})
  }
- regions.sort((a,b)=>b.area-a.area)
- const total=regions.length
- regions.length=Math.min(100,total)
  g.lineWidth=2;g.strokeStyle='#e74029'
  for(const region of regions)g.strokeRect(...region.box)
  const report={id:++db.serial,created:localTime(),regions,total,threshold:data.threshold,size:[w,h],tracks:{},text:'Analysis at '+w+' × '+h+' px · Showing '+regions.length+' of '+total+' regions (20+ pixels)',milliseconds:Math.round(performance.now()-start)}
