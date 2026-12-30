@@ -54,6 +54,11 @@ with sync_playwright() as pw:
  p.goto(url+'/reports')
  click('button:text("View measurements") >> nth=0')
  see('#list','720')
+ p.get_by_label('Inspect region').select_option(index=1)
+ see('.region-map [role=status]','Region 2')
+ assert p.locator('.region-map canvas').count()==1
+ click('button:text("View measurements") >> nth=0')
+ see('.region-map [role=status]','Region 1')
  click('a:text("Use as baseline") >> nth=1')
  p.wait_for_selector('#delta button')
  p.evaluate("async()=>{if(document.activeViewTransition)await document.activeViewTransition.finished}")

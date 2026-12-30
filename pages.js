@@ -136,6 +136,42 @@ async function start(){
       }
       a.append(button('View measurements',async()=>{
         const report=await load(r.id);
+        a.querySelector('.region-map')?.remove()
+        const [w,h]=report.size
+        const regions=(report.regions||[]).filter(r=>Array.isArray(r.box)&&r.box.length===4&&r.box.every(Number.isFinite))
+        if(regions.length&&w>0&&h>0){
+          const panel=el('div'),map=el('canvas'),pick=el('select'),caption=el('p')
+          panel.className='region-map'
+          map.width=640;map.height=Math.max(1,Math.min(640,Math.round(640*h/w)))
+          map.style.width='100%'
+          map.setAttribute('aria-label','Region map from saved bounding boxes')
+          pick.setAttribute('aria-label','Inspect region')
+          caption.setAttribute('role','status')
+          regions.forEach((r,i)=>option(pick,'Region '+(i+1)+' · '+r.label,i))
+          const g=map.getContext('2d'),scale=Math.min(map.width/w,map.height/h)
+          const pad=(map.width-w*scale)/2
+          function drawMap(){
+            g.fillStyle='#101c2b';g.fillRect(0,0,map.width,map.height)
+            const active=regions[pick.selectedIndex]
+            for(const region of [...regions.filter(r=>r!==active),active]){
+              const [x,y,width,height]=region.box
+              g.strokeStyle=region===active?'#ffe695':'#53ced0'
+              g.lineWidth=region===active?4:1
+              g.strokeRect(pad+x*scale,y*scale,width*scale,height*scale)
+            }
+            caption.textContent='Region '+(pick.selectedIndex+1)+' · '+active.label+' · '+active.area+' px² · Box '+active.box.join(', ')
+          }
+          map.onclick=e=>{
+            const rect=map.getBoundingClientRect()
+            const x=((e.clientX-rect.left)*map.width/rect.width-pad)/scale
+            const y=(e.clientY-rect.top)*map.height/rect.height/scale
+            const i=regions.findIndex(({box:[l,t,a,b]})=>x>=l&&x<=l+a&&y>=t&&y<=t+b)
+            if(i>=0){pick.selectedIndex=i;drawMap()}
+          }
+          pick.onchange=drawMap
+          panel.append(el('h3','Region map'),map,pick,caption)
+          a.append(panel);drawMap()
+        }
         info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
       }),button('Download JSON',async()=>save('report-'+r.id+'.json',JSON.stringify(await load(r.id),null,2),'application/json')),info);
     });
