@@ -150,6 +150,15 @@ async function start(){
           regions.forEach((r,i)=>option(pick,'Region '+(i+1)+' · '+r.label,i))
           const g=map.getContext('2d'),scale=Math.min(map.width/w,map.height/h)
           const pad=(map.width-w*scale)/2
+          const pin=el('button','Set reference region'),distance=el('p')
+          pin.className='minor'
+          distance.setAttribute('aria-live','polite')
+          let reference=null
+          pin.onclick=()=>{
+            reference=reference===null?pick.selectedIndex:null
+            pin.textContent=reference===null?'Set reference region':'Clear reference region'
+            drawMap()
+          }
           function drawMap(){
             g.fillStyle='#101c2b';g.fillRect(0,0,map.width,map.height)
             const active=regions[pick.selectedIndex]
@@ -158,6 +167,19 @@ async function start(){
               g.strokeStyle=region===active?'#ffe695':'#53ced0'
               g.lineWidth=region===active?4:1
               g.strokeRect(pad+x*scale,y*scale,width*scale,height*scale)
+            }
+            distance.textContent=''
+            if(reference!==null){
+              const base=regions[reference]
+              const center=({box:[x,y,w,h]})=>[x+w/2,y+h/2]
+              const [x,y]=center(base),[x2,y2]=center(active)
+              if(reference===pick.selectedIndex)distance.textContent='Reference '+(reference+1)+' · Choose another region.'
+              else{
+                g.save();g.strokeStyle='#ff9b70';g.lineWidth=2;g.setLineDash([5,4])
+                g.beginPath();g.moveTo(pad+x*scale,y*scale);g.lineTo(pad+x2*scale,y2*scale);g.stroke();g.restore()
+                const delta=active.area-base.area
+                distance.textContent='From region '+(reference+1)+' · Box centers '+Math.hypot(x2-x,y2-y).toFixed(2)+' px apart · Area change '+(delta>0?'+':'')+delta+' px²'
+              }
             }
             caption.textContent='Region '+(pick.selectedIndex+1)+' · '+active.label+' · '+active.area+' px² · Box '+active.box.join(', ')
           }
@@ -171,7 +193,7 @@ async function start(){
           pick.onchange=drawMap
           const exportMap=button('Save marked map',async()=>{
             const image=el('canvas')
-            image.width=map.width;image.height=map.height+72
+            image.width=map.width;image.height=map.height+(distance.textContent?100:72)
             const paint=image.getContext('2d')
             paint.fillStyle='#101c2b'
             paint.fillRect(0,0,image.width,image.height)
@@ -180,11 +202,13 @@ async function start(){
             paint.fillText('VISION   /   Report '+report.id+'   /   '+w+' × '+h+' px   /   Region map',16,map.height+26,608)
             paint.fillStyle='#ffffff';paint.font='15px sans-serif'
             paint.fillText(caption.textContent,16,map.height+52,608)
+            if(distance.textContent)paint.fillText(distance.textContent,16,map.height+78,608)
+            const regionNumber=pick.selectedIndex+1
             const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'))
             if(!blob)throw Error('Image export unavailable.')
-            save('map-'+report.id+'-region-'+(pick.selectedIndex+1)+'.png',blob,'image/png')
+            save('map-'+report.id+'-region-'+regionNumber+'.png',blob,'image/png')
           })
-          panel.append(el('h3','Region map'),map,pick,caption,exportMap)
+          panel.append(el('h3','Region map'),map,pick,caption,pin,distance,exportMap)
           a.append(panel);drawMap()
         }
         info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
