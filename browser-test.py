@@ -61,6 +61,11 @@ with sync_playwright() as pw:
  const r=await api('analyze',{data:c.toDataURL().split(',')[1],threshold:100})
  return [r.total,r.regions.length,(await api('metrics',{ids:[r.id]}))[0].regions.length]}''')
  assert metrics==[400,100,400],metrics
+ p.goto(url+'/compare')
+ see('#delta','Baseline 1525.88')
+ assert p.locator('#list progress').first.get_attribute('value')=='400'
+ click('#swap')
+ see('#delta','Comparison 1525.88')
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():

@@ -105,9 +105,10 @@ async function start(){
       catch(error){if(version===v)feedback(error.message);return}
       if(version===v)feedback('');
       if(version!==v)return;
+      const count=r=>r.total??r.regions.length
       renderList([a,b],(r)=>{
         const c=card('list','Report '+r.id,describe(r));
-        const m=el('progress');m.max=Math.max(1,a.regions.length,b.regions.length);m.value=r.regions.length;
+        const m=el('progress');m.max=Math.max(1,count(a),count(b));m.value=count(r);
         m.setAttribute('aria-label','Region count');c.append(m);
       });
       $('delta').hidden=false;
@@ -116,6 +117,8 @@ async function start(){
       const percent=rows[0].regions?' ('+(delta*100/rows[0].regions).toFixed(1)+'%)':' (zero baseline)'
       $('delta').textContent='Change in regions  '+delta+percent+'  /  Change in threshold  '+(b.threshold-a.threshold)
       if(a.size.join()!==b.size.join())$('delta').append(el('p','Different resolutions. Region counts may change with image scale.'))
+      const density=r=>count(r)*1e6/(r.size[0]*r.size[1])
+      $('delta').append(el('p','Regions per megapixel · Baseline '+density(a).toFixed(2)+' · Comparison '+density(b).toFixed(2)))
       const csv=['report,width,height,threshold,regions',...rows.map(row=>Object.values(row).map(Number).join(','))].join('\r\n')
       $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
 
