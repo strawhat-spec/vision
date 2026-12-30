@@ -119,6 +119,14 @@ async function start(){
       state.history.forEach(r=>option(s,'Report '+r.id,r.id));s.selectedIndex=i;
       s.onchange=()=>compare().catch(e=>feedback(e.message));
     });
+    $('swap').disabled=false
+    bind($('swap'),async()=>{
+      const [left,right]=selects
+      const previous=left.value
+      left.value=right.value
+      right.value=previous
+      await compare()
+    })
     await compare();
   }
 
