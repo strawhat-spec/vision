@@ -106,7 +106,14 @@ async function start(){
         m.setAttribute('aria-label','Region count');c.append(m);
       });
       $('delta').hidden=false;
-      $('delta').textContent='Change in regions  '+(b.regions.length-a.regions.length)+'  /  Change in threshold  '+(b.threshold-a.threshold);
+      const rows=[a,b].map(r=>({report:r.id,width:r.size[0],height:r.size[1],threshold:r.threshold,regions:r.total??r.regions.length}))
+      const delta=rows[1].regions-rows[0].regions
+      const percent=rows[0].regions?' ('+(delta*100/rows[0].regions).toFixed(1)+'%)':' (zero baseline)'
+      $('delta').textContent='Change in regions  '+delta+percent+'  /  Change in threshold  '+(b.threshold-a.threshold)
+      if(a.size.join()!==b.size.join())$('delta').append(el('p','Different resolutions. Region counts may change with image scale.'))
+      const csv=['report,width,height,threshold,regions',...rows.map(row=>Object.values(row).map(Number).join(','))].join('\r\n')
+      $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
+
     }
     selects.forEach((s,i)=>{
       state.history.forEach(r=>option(s,'Report '+r.id,r.id));s.selectedIndex=i;
