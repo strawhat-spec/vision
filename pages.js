@@ -153,6 +153,19 @@ async function start(){
           const pin=el('button','Set reference region'),distance=el('p')
           pin.className='minor'
           distance.setAttribute('aria-live','polite')
+          const center=({box:[x,y,w,h]})=>[x+w/2,y+h/2]
+          const nearest=el('button','Find nearest region')
+          nearest.hidden=true
+          nearest.onclick=()=>{
+            const [x,y]=center(regions[reference])
+            let closest=Infinity
+            regions.forEach((region,i)=>{
+              if(i===reference)return
+              const [a,b]=center(region),distance=Math.hypot(a-x,b-y)
+              if(distance<closest){closest=distance;pick.selectedIndex=i}
+            })
+            drawMap()
+          }
           let reference=null
           pin.onclick=()=>{
             reference=reference===null?pick.selectedIndex:null
@@ -168,10 +181,10 @@ async function start(){
               g.lineWidth=region===active?4:1
               g.strokeRect(pad+x*scale,y*scale,width*scale,height*scale)
             }
+            nearest.hidden=reference===null||regions.length<2
             distance.textContent=''
             if(reference!==null){
               const base=regions[reference]
-              const center=({box:[x,y,w,h]})=>[x+w/2,y+h/2]
               const [x,y]=center(base),[x2,y2]=center(active)
               if(reference===pick.selectedIndex)distance.textContent='Reference '+(reference+1)+' · Choose another region.'
               else{
@@ -208,7 +221,7 @@ async function start(){
             if(!blob)throw Error('Image export unavailable.')
             save('map-'+report.id+'-region-'+regionNumber+'.png',blob,'image/png')
           })
-          panel.append(el('h3','Region map'),map,pick,caption,pin,distance,exportMap)
+          panel.append(el('h3','Region map'),map,pick,caption,pin,nearest,distance,exportMap)
           a.append(panel);drawMap()
         }
         info.textContent=describe(report)+'\n'+(report.text||'No OCR text');
