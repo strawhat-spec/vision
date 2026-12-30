@@ -126,6 +126,8 @@ async function start(){
         m.setAttribute('aria-label','Region count');c.append(m);
       });
       $('delta').hidden=false;
+      // Keep the selected pair on refresh without exposing any images or OCR text.
+      history.replaceState(null,'','#pair-'+a.id+'-'+b.id)
       const rows=[a,b].map(r=>({report:r.id,width:r.size[0],height:r.size[1],threshold:r.threshold,regions:r.total??r.regions.length}))
       const delta=rows[1].regions-rows[0].regions
       const percent=rows[0].regions?' ('+(delta*100/rows[0].regions).toFixed(1)+'%)':' (zero baseline)'
@@ -133,6 +135,8 @@ async function start(){
       if(a.size.join()!==b.size.join())$('delta').append(el('p','Different resolutions. Region counts may change with image scale.'))
       const density=r=>count(r)*1e6/(r.size[0]*r.size[1])
       $('delta').append(el('p','Regions per megapixel · Baseline '+density(a).toFixed(2)+' · Comparison '+density(b).toFixed(2)))
+      const difference=density(b)-density(a)
+      $('delta').append(el('p','Density change · '+(difference>0?'+':'')+difference.toFixed(2)+' regions per megapixel'))
       const csv=['report,width,height,threshold,regions',...rows.map(row=>Object.values(row).map(Number).join(','))].join('\r\n')
       $('delta').append(el('br'),button('Export comparison CSV',async()=>save('comparison.csv',csv,'text/csv')))
 
@@ -145,6 +149,11 @@ async function start(){
     if(baseline>=0){
       selects[0].selectedIndex=baseline
       selects[1].selectedIndex=baseline===0?1:0
+    }
+    const pair=/^#pair-(\d+)-(\d+)$/.exec(location.hash)
+    if(pair&&pair[1]!==pair[2]&&pair.slice(1).every(id=>state.history.some(r=>String(r.id)===id))){
+      selects[0].value=pair[1]
+      selects[1].value=pair[2]
     }
     $('swap').disabled=false
     bind($('swap'),async()=>{

@@ -66,6 +66,11 @@ with sync_playwright() as pw:
  assert p.locator('#list progress').first.get_attribute('value')=='400'
  click('#swap')
  see('#delta','Comparison 1525.88')
+ see('#delta','Density change · +')
+ assert p.url.endswith('#pair-2-3')
+ p.reload()
+ see('#delta','Comparison 1525.88')
+ assert p.input_value('#left')=='2' and p.input_value('#right')=='3'
  p.goto(url+'/reports')
  with p.expect_download() as saved: click('button:text("Export measurements CSV")')
  archive=saved.value.path().read_text().splitlines()
