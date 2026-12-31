@@ -155,6 +155,54 @@ function show(result) {
     card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
   });
 }
+// Choose the split with the greatest between-class variance (Otsu).
+// Floor luminance so integer cutoffs agree with the analyzer's strict <.
+function suggestThreshold(pixels){
+  const hist=new Uint32Array(256)
+  let sum=0
+  for(let i=0;i<pixels.length;i+=4){
+    const v=Math.floor(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2])
+    hist[v]++
+    sum+=v
+  }
+  const total=pixels.length/4
+  let dark=0,partial=0,best=-1,first=0,last=0
+  for(let t=1;t<=254;t++){
+    dark+=hist[t-1]
+    partial+=(t-1)*hist[t-1]
+    if(!dark||dark===total)continue
+    const delta=partial/dark-(sum-partial)/(total-dark)
+    const score=dark*(total-dark)*delta*delta
+    if(score>best){best=score;first=last=t}
+    else if(score===best)last=t
+  }
+  return best<0?null:Math.round((first+last)/2)
+}
+if(recovering){
+  const suggest=button('Suggest threshold',async()=>{
+    const file=$('photo').files[0],before=thresholdDraft()
+    if(file&&file.size>5242880)throw Error('Choose a file up to 5 MiB')
+    const source=file?await createImageBitmap(file):$('sample')
+    try{
+      const scale=Math.min(1,1400/Math.max(source.width,source.height))
+      const canvas=el('canvas')
+      const w=canvas.width=Math.max(1,Math.round(source.width*scale))
+      const h=canvas.height=Math.max(1,Math.round(source.height*scale))
+      const g=canvas.getContext('2d')
+      g.fillStyle='white'
+      g.fillRect(0,0,w,h)
+      g.drawImage(source,0,0,w,h)
+      const value=suggestThreshold(g.getImageData(0,0,w,h).data)
+      if(value===null)return 'No usable contrast. Adjust the threshold manually.'
+      if(file!==$('photo').files[0]||thresholdDraft()!==before)return 'Input changed. Try again.'
+      $('threshold').value=value
+      $('threshold').dispatchEvent(new Event('input'))
+      return 'Suggested '+value+' from image contrast. Adjust the slider or analyze to save a report.'
+    }finally{if(file)source.close()}
+  })
+  suggest.id='suggestThreshold'
+  $('threshold').parentElement.after(suggest)
+}
 bind('run',async ()=>{
   const f=$('photo').files[0],submittedThreshold=thresholdDraft(),epoch=imageEpoch;
   let data;
