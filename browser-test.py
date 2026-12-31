@@ -35,6 +35,15 @@ with sync_playwright() as pw:
  p.locator('#threshold').press('ArrowRight')
  click('#run')
  see('#history','Report 2')
+ p.fill('#quickSearch','720x360')
+ p.select_option('#quickScope','high')
+ assert p.locator('#history article:visible h3').all_inner_texts()==['Report 2']
+ p.fill('#quickSearch','#1')
+ see('#quickCount','No matching reports')
+ p.select_option('#quickScope','normal')
+ assert p.locator('#history article:visible h3').all_inner_texts()==['Report 1']
+ click('#quickReset')
+ assert p.locator('#history article:visible').count()==2
  p.goto(url+'/compare')
  see('#delta','threshold')
  p.select_option('#right','2')

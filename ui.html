@@ -38,6 +38,12 @@
 <small>Local workspace</small>
 <div role="status" id="status">Ready</div></div>
 <h2>Saved reports</h2>
+<input type="search" id="quickSearch" autocomplete="off" aria-label="Search saved reports" placeholder="Date, image size or #ID">
+<div class="row">
+<select id="quickScope" aria-label="Threshold range"><option value="">All thresholds</option><option value="low">Below 145</option><option value="normal">Exactly 145</option><option value="high">Above 145</option></select>
+<button type="button" class="minor" id="quickReset">Reset</button>
+<small role="status" id="quickCount"></small>
+</div>
 <div id="history" class="empty" data-help="No reports yet."></div>
 </aside>
 <section id="work">

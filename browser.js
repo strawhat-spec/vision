@@ -102,7 +102,7 @@ addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
 async function processRequest(db,route,data){
- if(route==='state')return {ocr:false,history:db.reports.map(({id,created})=>({id,created}))}
+ if(route==='state')return {ocr:false,history:db.reports.map(({id,created,threshold,size})=>({id,created,threshold,size}))}
  if(route==='metrics'){
    return data.ids.map(id=>{
      const r=db.reports.find(item=>item.id===Number(id))
