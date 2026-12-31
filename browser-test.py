@@ -183,15 +183,30 @@ with sync_playwright() as pw:
  with p.expect_download() as saved: click('button:text("Export measurements CSV")')
  archive=saved.value.path().read_text().splitlines()
  assert len(archive)==4 and archive[1]=='3,512,512,100,400,1525.88'
+ click('#selectionSummary summary')
+ see('#selectionSummary','All · 3 reports')
+ see('#selectionSummary','Mixed thresholds')
  p.check('input[value="1"]')
  p.check('input[value="3"]')
  with p.expect_download() as subset: click('button:text("Export selected CSV (2)")')
  assert subset.value.path().read_text().splitlines()==[archive[0],archive[1],archive[3]]
+ see('#selectionSummary','Selected · 2 reports')
+ with p.expect_download() as report_stats: click('#selectionSummary button')
+ stats=json.loads(report_stats.value.path().read_text())
+ rows=[list(map(int,line.split(',')[:5])) for line in [archive[1],archive[3]]]
+ pixels=sum(row[1]*row[2] for row in rows)
+ regions=sum(row[4] for row in rows)
+ assert stats==dict(reportIds=[3,1],pixels=pixels,regions=regions,regionsPerMegapixel=round(regions*1e6/pixels,2),thresholds=sorted(set(row[3] for row in rows))),stats
  click('button:text("Invert selection")')
+ see('#selectionSummary','Selected · 1 report')
+ assert 'Mixed thresholds' not in p.inner_text('#selectionSummary')
  with p.expect_download() as inverse: click('button:text("Export selected CSV (1)")')
  assert inverse.value.path().read_text().splitlines()==[archive[0],archive[2]]
  click('button:text("Clear selection")')
  assert p.locator('#list input:checked').count()==0
+ see('#selectionSummary','All · 3 reports')
+ p.set_viewport_size({'width':360,'height':820})
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  assert p.is_visible('button:text("Export measurements CSV")')
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
