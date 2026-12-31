@@ -109,7 +109,8 @@ async function processRequest(db,route,data){
      requireInput(r,'Report unavailable. Refresh the page.')
      const largestArea=r.regions.length&&r.regions.every(x=>Number.isFinite(x.area))
        ?r.regions.reduce((max,x)=>Math.max(max,x.area),0):null
-     return {id:r.id,size:r.size,threshold:r.threshold,largestArea,regions:{length:r.total??r.regions.length}}
+     return {id:r.id,size:r.size,threshold:r.threshold,largestArea,regions:{length:r.total??r.regions.length},
+       outlines:r.regions.slice(0,100).map(({area,box})=>({area,box}))}
    })
  }
  if(route==='delete'){db.reports=db.reports.filter(r=>r.id!==data.id);return}

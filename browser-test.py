@@ -113,6 +113,13 @@ with sync_playwright() as pw:
  with p.expect_download() as pair: click('button:text("Save comparison JSON")')
  summary=json.loads(pair.value.path().read_text())
  see('#delta','Comparison 64 px²')
+ assert p.locator('#list canvas').count()==2
+ see('#list','100 shown · 100 retained · 400 detected')
+ p.select_option('#outlineControls select','100')
+ see('#list','0 shown · 100 retained · 400 detected')
+ assert p.locator('#list canvas').first.evaluate("e=>e.getContext('2d').getImageData(0,0,1,1).data[3]")==255
+ p.select_option('#outlineControls select','0')
+ see('#list','100 shown · 100 retained · 400 detected')
  see('#delta','Comparison 0.0244%')
  assert summary['largestRegionPercent']['comparison']==0.0244
  shares=summary['largestRegionPercent']
