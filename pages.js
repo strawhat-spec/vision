@@ -234,6 +234,7 @@ async function start(){
       const v=++version;
       $('list').replaceChildren();
       $('delta').hidden=true;
+      if($('outlineControls'))$('outlineControls').hidden=true
       if(selects[0].value===selects[1].value){
         feedback('Choose two different reports to compare.');
         return;
@@ -247,11 +248,43 @@ async function start(){
       if(version===v)feedback('');
       if(version!==v)return;
       const count=r=>r.total??r.regions.length
+      const maps=[]
       renderList([a,b],(r)=>{
         const c=card('list','Report '+r.id,describe(r));
         const m=el('progress');m.max=Math.max(1,count(a),count(b));m.value=count(r);
-        m.setAttribute('aria-label','Region count');c.append(m);
+        m.setAttribute('aria-label','Region count');c.append(m)
+        const regions=(r.outlines||r.regions).filter(item=>Array.isArray(item.box)&&item.box.length===4&&item.box.every(Number.isFinite))
+        const [width,height]=r.size
+        const canvas=el('canvas'),caption=el('p')
+        canvas.width=720;canvas.height=405
+        canvas.setAttribute('role','img')
+        canvas.setAttribute('aria-label','Retained region outlines for report '+r.id)
+        const g=canvas.getContext('2d')
+        c.append(canvas,caption)
+        maps.push(minimum=>{
+          g.fillStyle='#111827';g.fillRect(0,0,720,405)
+          const scale=Math.min(690/width,375/height)
+          const x=(720-width*scale)/2,y=(405-height*scale)/2
+          g.fillStyle='#24354b';g.fillRect(x,y,width*scale,height*scale)
+          const visible=regions.filter(region=>!minimum||region.area>=minimum)
+          g.strokeStyle=r===a?'#68e3c4':'#ffbf73';g.lineWidth=3
+          for(const {box:[left,top,w,h]} of visible)g.strokeRect(x+left*scale,y+top*scale,w*scale,h*scale)
+          caption.textContent=visible.length+' shown · '+regions.length+' retained · '+count(r)+' detected'
+        })
       });
+      let controls=$('outlineControls')
+      if(!controls){
+        controls=el('div')
+        controls.id='outlineControls'
+        $('list').before(controls)
+      }
+      controls.hidden=false
+      const scope=el('select'),labelText=el('label','Minimum region area ')
+      for(const n of [0,100,1000,10000])option(scope,n?n+' px²':'All retained',String(n))
+      scope.onchange=()=>maps.forEach(draw=>draw(Number(scope.value)))
+      labelText.append(scope)
+      controls.replaceChildren(labelText,el('p','Saved outlines only. Each image fits its own frame. Filtering the outlines leaves the totals and exports unchanged.'))
+      scope.onchange()
       $('delta').hidden=false;
       // Keep the selected pair on refresh without exposing any images or OCR text.
       history.replaceState(null,'','#pair-'+a.id+'-'+b.id)
