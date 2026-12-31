@@ -63,7 +63,7 @@ const thresholdDraft=()=>Number($('threshold').value)
 function queueImage(mode,file,epoch){
   imageQueue=imageQueue.catch(()=>{}).then(()=>imageDraft(mode,file))
   imageQueue.then(()=>{if(epoch===imageEpoch)draftNotice(mode==='put'?'Image draft saved on this device.':'Image draft cleared.')},
-    ()=>{if(epoch===imageEpoch)draftNotice('Image draft storage unavailable. Keep the original file.')})
+    error=>{if(epoch===imageEpoch)draftNotice(error.message)})
   return imageQueue
 }
 function saveImageDraft(){
@@ -139,8 +139,8 @@ bind('run',async ()=>{
   }
   show(await api('analyze',{data,threshold:submittedThreshold,ocr:$('ocr').checked}));
   if(recovering){
-    draftRemove('threshold',submittedThreshold)
-    if(imageEpoch===epoch&&$('photo').files[0]===f){
+    const cleared=draftRemove('threshold',submittedThreshold)
+    if(cleared&&imageEpoch===epoch&&$('photo').files[0]===f){
       $('keepImageDraft').checked=false
       try{await queueImage('delete',null,++imageEpoch)}catch{}
     }
@@ -191,7 +191,8 @@ $('toggle').onclick=()=>{
 if(recovering){
   $('keepImageDraft').onchange=saveImageDraft
   $('discardDraft').onclick=async()=>{
-    draftRemove('threshold')
+    if(!draftRemove('threshold'))return
+
     $('threshold').value=145;$('value').value=145
     $('keepImageDraft').checked=false;$('photo').value=''
     $('results').replaceChildren();resetView()
