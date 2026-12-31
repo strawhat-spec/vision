@@ -122,6 +122,57 @@ async function refresh() {
   }
   applySearch()
 }
+function attachInspector(preview,regions){
+  const viewport=el('div'),tools=el('div'),factor=el('output')
+  viewport.id='imageViewport'
+  viewport.tabIndex=0
+  viewport.setAttribute('role','region')
+  viewport.setAttribute('aria-label','Annotated image. Scroll to inspect when zoomed.')
+  viewport.style.cssText='overflow:auto;max-height:420px;width:100%;overscroll-behavior:contain'
+  $('overlay').style.cssText='width:100%;min-width:0'
+  preview.style.cssText='width:100%;max-width:none;max-height:none;height:auto'
+  viewport.append(preview)
+  tools.id='magnify'
+  tools.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px'
+  const minus=el('button','Zoom out'),plus=el('button','Zoom in'),fit=el('button','Fit image')
+  for(const btn of [minus,plus,fit])btn.className='minor'
+  factor.setAttribute('aria-live','polite')
+  tools.append(minus,factor,plus,fit)
+  $('overlay').append(tools,viewport)
+  let level=1
+  function zoom(value,x,y){
+    const w=viewport.clientWidth,h=viewport.clientHeight
+    const cx=x??(viewport.scrollLeft+w/2)/(preview.clientWidth||1)
+    const cy=y??(viewport.scrollTop+h/2)/(preview.clientHeight||1)
+    level=Math.max(1,Math.min(8,value))
+    // Cap the fitted height for portrait images while keeping zoom relative to fit.
+    const ratio=preview.naturalWidth/preview.naturalHeight
+    preview.style.width=ratio?'min('+level*100+'%, '+420*ratio*level+'px)':level*100+'%'
+    preview.style.margin='0 auto'
+    minus.disabled=level===1
+    plus.disabled=level===8
+    factor.textContent=level*100+'%'
+    viewport.scrollLeft=cx*preview.clientWidth-w/2
+    viewport.scrollTop=cy*preview.clientHeight-h/2
+  }
+  minus.onclick=()=>zoom(level/2)
+  plus.onclick=()=>zoom(level*2)
+  fit.onclick=()=>zoom(1,0,0)
+  zoom(1,0,0)
+  preview.addEventListener('load',()=>zoom(level,0,0),{once:true})
+  return async index=>{
+    await preview.decode()
+    if(!preview.isConnected)return
+    if($('overlay').hidden)$('toggle').click()
+    const [x,y,w,h]=regions[index].box
+    const width=preview.naturalWidth,height=preview.naturalHeight
+    const base=Math.min(viewport.clientWidth,420*width/height)
+    const target=Math.min(viewport.clientWidth*width/(base*w),420*width/(base*h))*.85
+    zoom(2**Math.floor(Math.log2(target)),(x+w/2)/width,(y+h/2)/height)
+    viewport.focus()
+    viewport.scrollIntoView({block:'center'})
+  }
+}
 function show(result) {
   const {image,...data}=result;
   report=data;
@@ -134,6 +185,7 @@ function show(result) {
   $('toggle').disabled=!image;
   $('toggle').textContent='Show original';
   if(!image)$('overlay').append(el('small','Report data only · original image not stored'));
+  let inspect
   if (image) {
     const preview = el('img');
     preview.src='data:image/png;base64,'+image;
@@ -141,7 +193,7 @@ function show(result) {
     const download=el('a','Save annotated PNG');
     download.download='vision.png';
     download.href=preview.src;
-    $('overlay').append(preview);
+    inspect=attachInspector(preview,data.regions)
     $('results').append(download);
     document.querySelector('.stage').getAnimations({subtree:true}).forEach(a=>{a.cancel();a.play()});
   }
@@ -152,8 +204,113 @@ function show(result) {
     const [, ,width,height]=r.box
     const measured=Number.isFinite(r.area)&&width>0&&height>0
     const detail=measured?' · Area '+r.area+' px² · Box coverage '+(100*r.area/(width*height)).toFixed(1)+'%':''
-    card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
+    const region=card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
+    if(inspect&&width>0&&height>0)region.append(button('Inspect region '+(i+1),()=>inspect(i)))
   });
+}
+// Choose the split with the greatest between-class variance (Otsu).
+// Floor luminance so integer cutoffs agree with the analyzer's strict <.
+function suggestThreshold(pixels){
+  const hist=new Uint32Array(256)
+  let sum=0
+  for(let i=0;i<pixels.length;i+=4){
+    const v=Math.floor(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2])
+    hist[v]++
+    sum+=v
+  }
+  const total=pixels.length/4
+  let dark=0,partial=0,best=-1,first=0,last=0
+  for(let t=1;t<=254;t++){
+    dark+=hist[t-1]
+    partial+=(t-1)*hist[t-1]
+    if(!dark||dark===total)continue
+    const delta=partial/dark-(sum-partial)/(total-dark)
+    const score=dark*(total-dark)*delta*delta
+    if(score>best){best=score;first=last=t}
+    else if(score===best)last=t
+  }
+  return best<0?null:Math.round((first+last)/2)
+}
+if(recovering){
+  const batch=el('details'),files=el('input'),results=el('ol'),progress=el('progress')
+  batch.id='batch'
+  files.type='file'
+  files.multiple=true
+  files.accept='image/png,image/jpeg'
+  files.setAttribute('aria-label','Batch images')
+  progress.hidden=true
+  progress.setAttribute('aria-label','Images processed')
+  const stop=el('button','Stop after current image'),download=el('button','Save batch JSON')
+  const label=el('p')
+  label.setAttribute('role','status')
+  stop.hidden=download.hidden=true
+  let cancelled=false
+  stop.onclick=()=>{cancelled=true;stop.disabled=true}
+  const start=button('Analyze batch',async()=>{
+    const list=Array.from(files.files),threshold=thresholdDraft()
+    if(!list.length||list.length>20)throw Error('Choose 1 to 20 images.')
+    const rows=[]
+    cancelled=false
+    files.disabled=true
+    stop.hidden=stop.disabled=progress.hidden=false
+    download.hidden=true
+    results.replaceChildren()
+    progress.max=list.length
+    progress.value=0
+    const erase=$('eraseLocal')
+    erase.disabled=true
+    try{
+      for(const file of list){
+        if(cancelled)break
+        label.textContent='Analyzing '+(rows.length+1)+' of '+list.length+' · Threshold '+threshold
+        const row={file:file.name}
+        try{
+          if(!['image/png','image/jpeg'].includes(file.type))throw Error('Choose PNG or JPEG.')
+          const r=await api('analyze',{data:await bytes(file),threshold,ocr:false})
+          Object.assign(row,{report:r.id,size:r.size,regions:r.total??r.regions.length})
+        }catch(e){row.error=e.message||'Could not analyze image.'}
+        rows.push(row)
+        results.append(el('li',file.name+' · '+(row.error||'Report '+row.report+' · '+row.regions+' regions')))
+        progress.value=rows.length
+        await new Promise(resolve=>setTimeout(resolve,0))
+      }
+    }finally{
+      erase.disabled=files.disabled=false
+      stop.hidden=true
+      files.value=''
+    }
+    const saved=rows.filter(r=>r.report).length
+    label.textContent=saved+' saved · '+(rows.length-saved)+' failed · '+(list.length-rows.length)+' skipped'
+    download.hidden=false
+    download.onclick=()=>save('vision-batch.json',JSON.stringify({threshold,selected:list.length,rows},null,2),'application/json')
+    await refresh()
+    return label.textContent
+  })
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  $('run').after(batch)
+  const suggest=button('Suggest threshold',async()=>{
+    const file=$('photo').files[0],before=thresholdDraft()
+    if(file&&file.size>5242880)throw Error('Choose a file up to 5 MiB')
+    const source=file?await createImageBitmap(file):$('sample')
+    try{
+      const scale=Math.min(1,1400/Math.max(source.width,source.height))
+      const canvas=el('canvas')
+      const w=canvas.width=Math.max(1,Math.round(source.width*scale))
+      const h=canvas.height=Math.max(1,Math.round(source.height*scale))
+      const g=canvas.getContext('2d')
+      g.fillStyle='white'
+      g.fillRect(0,0,w,h)
+      g.drawImage(source,0,0,w,h)
+      const value=suggestThreshold(g.getImageData(0,0,w,h).data)
+      if(value===null)return 'No usable contrast. Adjust the threshold manually.'
+      if(file!==$('photo').files[0]||thresholdDraft()!==before)return 'Input changed. Try again.'
+      $('threshold').value=value
+      $('threshold').dispatchEvent(new Event('input'))
+      return 'Suggested '+value+' from image contrast. Adjust the slider or analyze to save a report.'
+    }finally{if(file)source.close()}
+  })
+  suggest.id='suggestThreshold'
+  $('threshold').parentElement.after(suggest)
 }
 bind('run',async ()=>{
   const f=$('photo').files[0],submittedThreshold=thresholdDraft(),epoch=imageEpoch;

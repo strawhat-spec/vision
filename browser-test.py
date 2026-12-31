@@ -26,12 +26,34 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
  click=p.click
+ p.click('#suggestThreshold')
+ p.locator('#status').filter(has_text='Suggested').wait_for()
+ assert 1<=int(p.input_value('#threshold'))<=254
+ assert p.evaluate('suggestThreshold([22,22,22,255,22,22,22,255])===null')
+ assert p.evaluate('suggestThreshold([10,10,10,255,200,200,200,255])') in range(104,107)
+ assert p.locator('#history article').count()==0
+ p.locator('#threshold').fill('145')
  def see(selector,text):
   p.locator(selector).filter(has_text=text).first.wait_for()
  click('#run')
  see('#results','Rectangular')
+ click('#magnify button:text("Zoom in")')
+ see('#magnify','200%')
+ assert p.eval_on_selector('#imageViewport','e=>e.scrollWidth>e.clientWidth')
+ click('#toggle')
+ assert p.is_hidden('#magnify')
+ click('button:text-is("Inspect region 1")')
+ p.wait_for_selector('#imageViewport:focus')
+ click('#magnify button:text("Fit image")')
+ see('#magnify','100%')
+ assert p.is_disabled('#magnify button:text("Zoom out")')
  see('#results','Area 24920 px² · Box coverage 100.0%')
  see('#results','Oval-like')
+ p.set_viewport_size({'width':360,'height':800})
+ click('#magnify button:text("Zoom in")')
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ click('#magnify button:text("Fit image")')
+ p.set_viewport_size({'width':1280,'height':720})
  p.locator('#threshold').press('ArrowRight')
  click('#run')
  see('#history','Report 2')
@@ -46,6 +68,21 @@ with sync_playwright() as pw:
  assert p.locator('#history article:visible').count()==2
  p.goto(url+'/compare')
  see('#delta','threshold')
+ click('#overlap summary')
+ assert p.locator('#overlap li').count()>0
+ p.locator('#overlap input').fill('90')
+ see('#overlap','90% minimum')
+ with p.expect_download() as matched: click('#overlap button')
+ import json
+ paired=json.loads(matched.value.path().read_text())
+ assert paired['minimumOverlap']==.9 and paired['matches']
+ assert len({x['comparison'] for x in paired['matches']})==len(paired['matches'])
+ assert p.evaluate("""()=>{
+ const a={size:[10,10],regions:[{box:[1,1,3,3],area:9},{box:[1,1,3,3],area:9}]}
+ const b={size:[20,20],regions:[{box:[2,2,6,6],area:36}]}
+ const result=pairOutlines(a,b,0,1)
+ return result.matches.length===1&&result.baselineOnly.length===1&&pairOutlines(a,b,10,.5).matches.length===0
+ }""")
  p.select_option('#right','2')
  assert p.is_hidden('#delta')
  p.select_option('#right','1')
@@ -171,6 +208,21 @@ with sync_playwright() as pw:
  threshold=r.input_value('#threshold')
  encoded=r.evaluate("""()=>{const c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);return c.toDataURL().split(',')[1]}""")
  source={"name":"draft.png","mimeType":"image/png","buffer":base64.b64decode(encoded)}
+ batch=b.new_page()
+ batch.set_default_timeout(6000)
+ batch.goto(url)
+ batch.click('#batch summary')
+ batch.set_input_files('#batch input',[source,{**source,'buffer':b'bad','name':'bad.png'},{**source,'name':'second.png'}])
+ batch.click('#batch button:text("Analyze batch")')
+ batch.locator('#batch').filter(has_text='2 saved · 1 failed · 0 skipped').wait_for()
+ with batch.expect_download() as record: batch.click('#batch button:text("Save batch JSON")')
+ payload=json.loads(record.value.path().read_text())
+ assert payload['rows'][2]['report']==2 and 'error' in payload['rows'][1]
+ assert 'image' not in payload['rows'][0] and payload['threshold']==145
+ batch.reload()
+ batch.locator('#history').filter(has_text='Report 2').wait_for()
+ assert batch.locator('#history article').count()==2
+ batch.close()
  r.check('#keepImageDraft')
  r.set_input_files('#photo',source)
  r.locator('#draftStatus').filter(has_text='Image draft saved').wait_for()
@@ -232,3 +284,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+
