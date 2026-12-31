@@ -122,6 +122,57 @@ async function refresh() {
   }
   applySearch()
 }
+function attachInspector(preview,regions){
+  const viewport=el('div'),tools=el('div'),factor=el('output')
+  viewport.id='imageViewport'
+  viewport.tabIndex=0
+  viewport.setAttribute('role','region')
+  viewport.setAttribute('aria-label','Annotated image. Scroll to inspect when zoomed.')
+  viewport.style.cssText='overflow:auto;max-height:420px;width:100%;overscroll-behavior:contain'
+  $('overlay').style.cssText='width:100%;min-width:0'
+  preview.style.cssText='width:100%;max-width:none;max-height:none;height:auto'
+  viewport.append(preview)
+  tools.id='magnify'
+  tools.style.cssText='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px'
+  const minus=el('button','Zoom out'),plus=el('button','Zoom in'),fit=el('button','Fit image')
+  for(const btn of [minus,plus,fit])btn.className='minor'
+  factor.setAttribute('aria-live','polite')
+  tools.append(minus,factor,plus,fit)
+  $('overlay').append(tools,viewport)
+  let level=1
+  function zoom(value,x,y){
+    const w=viewport.clientWidth,h=viewport.clientHeight
+    const cx=x??(viewport.scrollLeft+w/2)/(preview.clientWidth||1)
+    const cy=y??(viewport.scrollTop+h/2)/(preview.clientHeight||1)
+    level=Math.max(1,Math.min(8,value))
+    // Cap the fitted height for portrait images while keeping zoom relative to fit.
+    const ratio=preview.naturalWidth/preview.naturalHeight
+    preview.style.width=ratio?'min('+level*100+'%, '+420*ratio*level+'px)':level*100+'%'
+    preview.style.margin='0 auto'
+    minus.disabled=level===1
+    plus.disabled=level===8
+    factor.textContent=level*100+'%'
+    viewport.scrollLeft=cx*preview.clientWidth-w/2
+    viewport.scrollTop=cy*preview.clientHeight-h/2
+  }
+  minus.onclick=()=>zoom(level/2)
+  plus.onclick=()=>zoom(level*2)
+  fit.onclick=()=>zoom(1,0,0)
+  zoom(1,0,0)
+  preview.addEventListener('load',()=>zoom(level,0,0),{once:true})
+  return async index=>{
+    await preview.decode()
+    if(!preview.isConnected)return
+    if($('overlay').hidden)$('toggle').click()
+    const [x,y,w,h]=regions[index].box
+    const width=preview.naturalWidth,height=preview.naturalHeight
+    const base=Math.min(viewport.clientWidth,420*width/height)
+    const target=Math.min(viewport.clientWidth*width/(base*w),420*width/(base*h))*.85
+    zoom(2**Math.floor(Math.log2(target)),(x+w/2)/width,(y+h/2)/height)
+    viewport.focus()
+    viewport.scrollIntoView({block:'center'})
+  }
+}
 function show(result) {
   const {image,...data}=result;
   report=data;
@@ -134,6 +185,7 @@ function show(result) {
   $('toggle').disabled=!image;
   $('toggle').textContent='Show original';
   if(!image)$('overlay').append(el('small','Report data only · original image not stored'));
+  let inspect
   if (image) {
     const preview = el('img');
     preview.src='data:image/png;base64,'+image;
@@ -141,7 +193,7 @@ function show(result) {
     const download=el('a','Save annotated PNG');
     download.download='vision.png';
     download.href=preview.src;
-    $('overlay').append(preview);
+    inspect=attachInspector(preview,data.regions)
     $('results').append(download);
     document.querySelector('.stage').getAnimations({subtree:true}).forEach(a=>{a.cancel();a.play()});
   }
@@ -152,7 +204,8 @@ function show(result) {
     const [, ,width,height]=r.box
     const measured=Number.isFinite(r.area)&&width>0&&height>0
     const detail=measured?' · Area '+r.area+' px² · Box coverage '+(100*r.area/(width*height)).toFixed(1)+'%':''
-    card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
+    const region=card('results',(i+1)+' · '+r.label,'Bounds '+r.box.join(', ')+detail)
+    if(inspect&&width>0&&height>0)region.append(button('Inspect region '+(i+1),()=>inspect(i)))
   });
 }
 // Choose the split with the greatest between-class variance (Otsu).
