@@ -57,6 +57,31 @@ function save(name, content, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
 let report;
+// Filter loaded entries in place so the editor and its focus survive a search.
+const quickIndex=new Map()
+function indexEntry(node,id,terms,scope){
+  quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
+}
+function applySearch(){
+  const term=$('quickSearch').value.trim().toLowerCase()
+  const scope=$('quickScope').value
+  let matches=0
+  for(const [node,item] of quickIndex){
+    const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
+    const show=found&&(!scope||item.scope===scope)
+    node.style.display=show?'':'none'
+    if(show)matches++
+  }
+  $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' reports':'No matching reports'
+}
+$('quickSearch').oninput=applySearch
+$('quickScope').onchange=applySearch
+$('quickReset').onclick=()=>{
+  $('quickSearch').value=''
+  $('quickScope').value=''
+  applySearch()
+  $('quickSearch').focus()
+}
 const recovering=typeof draftRead==='function'
 let imageEpoch=0,imageQueue=Promise.resolve()
 const thresholdDraft=()=>Number($('threshold').value)
@@ -80,9 +105,14 @@ async function refresh() {
   const state = await api();
   $('ocr').disabled = !state.ocr;
   $('count').textContent = state.ocr?'OCR available':'Install Tesseract for OCR';
+  quickIndex.clear()
+  $('quickScope').hidden=!state.history.some(h=>Number.isFinite(h.threshold))
   $('history').replaceChildren();
   for (const h of state.history) {
-    const row = card('history','Report '+h.id,h.created+' UTC');
+    const size=Array.isArray(h.size)?h.size.join('x'):''
+    const meta=Number.isFinite(h.threshold)?' · Threshold '+h.threshold:''
+    const row=card('history','Report '+h.id,h.created+' UTC'+(size?' · '+size:'')+meta)
+    indexEntry(row,h.id,[h.created,size,meta],!meta?'':h.threshold<145?'low':h.threshold>145?'high':'normal')
     row.append(button('View data',async ()=>show(await api('report',{id:h.id}))),
       button('Delete',async ()=>{
         await api('delete',{id:h.id});
@@ -90,6 +120,7 @@ async function refresh() {
         await refresh();
       }));
   }
+  applySearch()
 }
 function show(result) {
   const {image,...data}=result;
