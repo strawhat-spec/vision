@@ -66,6 +66,37 @@ function renderList(items,draw){
   $('list').replaceChildren();
   for(const item of items)draw(item);
 }
+// Compare normalized bounding boxes only. Greedily pair the greatest
+// overlap first, using each retained outline at most once.
+function pairOutlines(a,b,minimum,cutoff){
+  function boxes(report){
+    const [width,height]=report.size
+    return (report.outlines||report.regions).slice(0,100).flatMap((r,i)=>{
+      if(minimum&&!(r.area>=minimum))return []
+      if(!Array.isArray(r.box)||r.box.length!==4||!r.box.every(Number.isFinite))return []
+      const [x,y,w,h]=r.box
+      if(w<=0||h<=0||width<=0||height<=0)return []
+      return [{id:i+1,x:x/width,y:y/height,right:(x+w)/width,bottom:(y+h)/height,area:w*h/(width*height)}]
+    })
+  }
+  const left=boxes(a),right=boxes(b),pairs=[]
+  for(const l of left)for(const r of right){
+    const w=Math.min(l.right,r.right)-Math.max(l.x,r.x)
+    const h=Math.min(l.bottom,r.bottom)-Math.max(l.y,r.y)
+    if(w<=0||h<=0)continue
+    const overlap=Math.min(1,w*h/(l.area+r.area-w*h))
+    if(overlap+1e-10>=cutoff)pairs.push({baseline:l.id,comparison:r.id,overlap})
+  }
+  const usedLeft=new Set(),usedRight=new Set()
+  const matches=pairs.sort((x,y)=>y.overlap-x.overlap).filter(p=>{
+    if(usedLeft.has(p.baseline)||usedRight.has(p.comparison))return false
+    usedLeft.add(p.baseline)
+    usedRight.add(p.comparison)
+    return true
+  })
+  return {matches,baselineOnly:left.filter(x=>!usedLeft.has(x.id)).map(x=>x.id),
+    comparisonOnly:right.filter(x=>!usedRight.has(x.id)).map(x=>x.id)}
+}
 async function start(){
   const state=await api();
 
@@ -281,9 +312,30 @@ async function start(){
       controls.hidden=false
       const scope=el('select'),labelText=el('label','Minimum region area ')
       for(const n of [0,100,1000,10000])option(scope,n?n+' px²':'All retained',String(n))
-      scope.onchange=()=>maps.forEach(draw=>draw(Number(scope.value)))
+      const overlap=el('details'),slider=el('input'),summary=el('p'),pairs=el('ol')
+      overlap.id='overlap'
+      slider.type='range'
+      slider.min='10';slider.max='100';slider.step='5';slider.value='50'
+      slider.setAttribute('aria-label','Minimum box overlap in percent')
+      const download=el('button','Save outline matches')
+      overlap.append(el('summary','Compare region positions'),
+        el('p','Boxes are scaled to a common frame. Matches use intersection over union, with each box paired once. Similar position alone cannot establish object identity.'),
+        slider,summary,pairs,download)
+      function match(){
+        const minimum=Number(scope.value),cutoff=Number(slider.value)/100
+        const result=pairOutlines(a,b,minimum,cutoff)
+        summary.textContent=slider.value+'% minimum overlap · '+result.matches.length+' pairs · '+result.baselineOnly.length+' baseline only · '+result.comparisonOnly.length+' comparison only'
+        pairs.replaceChildren()
+        for(const p of result.matches.slice(0,10)){
+          pairs.append(el('li','Baseline #'+p.baseline+' ↔ Comparison #'+p.comparison+' · '+(p.overlap*100).toFixed(1)+'%'))
+        }
+        download.onclick=()=>save('outline-matches.json',JSON.stringify({baseline:a.id,comparison:b.id,minimumArea:minimum,minimumOverlap:cutoff,...result},null,2),'application/json')
+      }
+      slider.oninput=match
+      scope.onchange=()=>{maps.forEach(draw=>draw(Number(scope.value)));match()}
       labelText.append(scope)
       controls.replaceChildren(labelText,el('p','Saved outlines only. Each image fits its own frame. Filtering the outlines leaves the totals and exports unchanged.'))
+      controls.append(overlap)
       scope.onchange()
       $('delta').hidden=false;
       // Keep the selected pair on refresh without exposing any images or OCR text.
