@@ -26,6 +26,13 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
  click=p.click
+ p.click('#suggestThreshold')
+ p.locator('#status').filter(has_text='Suggested').wait_for()
+ assert 1<=int(p.input_value('#threshold'))<=254
+ assert p.evaluate('suggestThreshold([22,22,22,255,22,22,22,255])===null')
+ assert p.evaluate('suggestThreshold([10,10,10,255,200,200,200,255])') in range(104,107)
+ assert p.locator('#history article').count()==0
+ p.locator('#threshold').fill('145')
  def see(selector,text):
   p.locator(selector).filter(has_text=text).first.wait_for()
  click('#run')
@@ -232,3 +239,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+
