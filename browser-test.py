@@ -68,6 +68,21 @@ with sync_playwright() as pw:
  assert p.locator('#history article:visible').count()==2
  p.goto(url+'/compare')
  see('#delta','threshold')
+ click('#overlap summary')
+ assert p.locator('#overlap li').count()>0
+ p.locator('#overlap input').fill('90')
+ see('#overlap','90% minimum')
+ with p.expect_download() as matched: click('#overlap button')
+ import json
+ paired=json.loads(matched.value.path().read_text())
+ assert paired['minimumOverlap']==.9 and paired['matches']
+ assert len({x['comparison'] for x in paired['matches']})==len(paired['matches'])
+ assert p.evaluate("""()=>{
+ const a={size:[10,10],regions:[{box:[1,1,3,3],area:9},{box:[1,1,3,3],area:9}]}
+ const b={size:[20,20],regions:[{box:[2,2,6,6],area:36}]}
+ const result=pairOutlines(a,b,0,1)
+ return result.matches.length===1&&result.baselineOnly.length===1&&pairOutlines(a,b,10,.5).matches.length===0
+ }""")
  p.select_option('#right','2')
  assert p.is_hidden('#delta')
  p.select_option('#right','1')
