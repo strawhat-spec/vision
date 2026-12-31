@@ -97,6 +97,31 @@ function pairOutlines(a,b,minimum,cutoff){
   return {matches,baselineOnly:left.filter(x=>!usedLeft.has(x.id)).map(x=>x.id),
     comparisonOnly:right.filter(x=>!usedRight.has(x.id)).map(x=>x.id)}
 }
+// Keep the summary on the same snapshot as the visible report list.
+function installSummary(history,selected){
+  const panel=el('details'),scope=el('p'),metrics=el('p'),warning=el('p')
+  panel.id='selectionSummary'
+  scope.setAttribute('role','status')
+  const download=el('button','Download summary JSON')
+  panel.append(el('summary','Report statistics'),scope,metrics,warning,download)
+  document.querySelector('.rail').after(panel)
+  function update(){
+    const rows=history.filter(r=>!selected.size||selected.has(r.id))
+    const pixels=rows.reduce((sum,r)=>sum+r.size[0]*r.size[1],0)
+    const regions=rows.reduce((sum,r)=>sum+r.total,0)
+    const thresholds=[...new Set(rows.map(r=>r.threshold))].sort((a,b)=>a-b)
+    const density=Number((regions*1e6/pixels).toFixed(2))
+    const summary={reportIds:rows.map(r=>r.id),pixels,regions,regionsPerMegapixel:density,thresholds}
+    scope.textContent=(selected.size?'Selected':'All')+' · '+rows.length+(rows.length===1?' report':' reports')
+    metrics.textContent=regions+' regions across '+pixels.toLocaleString()+' pixels · '+density+' regions per megapixel'
+    warning.textContent=thresholds.length>1
+      ?'Mixed thresholds ('+thresholds.join(', ')+'). Different thresholds can affect region counts.'
+      :'Threshold '+thresholds[0]
+    download.onclick=()=>save('vision-summary.json',JSON.stringify(summary,null,2),'application/json')
+  }
+  update()
+  return update
+}
 async function start(){
   const state=await api();
 
@@ -126,7 +151,9 @@ async function start(){
         for(const input of document.querySelectorAll('#list input[type=checkbox]'))input.checked=false
         syncSelection()
       }
+      const summary=typeof storageKey==='string'?installSummary(state.history,selected):null
       function syncSelection(){
+        summary?.()
         clear.disabled=!selected.size
         exportCsv.textContent=selected.size?'Export selected CSV ('+selected.size+')':'Export measurements CSV'
       }
@@ -158,7 +185,7 @@ async function start(){
       pick.type='checkbox'
       pick.value=String(r.id)
       pick.style.width='auto'
-      label.append(pick,' Include report '+r.id+' in CSV')
+      label.append(pick,' Include report '+r.id+(typeof storageKey==='string'?' in CSV and statistics':' in CSV'))
       a.append(label)
       if(state.history.length>1){
         const baseline=el('a','Use as baseline')
