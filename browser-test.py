@@ -208,6 +208,21 @@ with sync_playwright() as pw:
  threshold=r.input_value('#threshold')
  encoded=r.evaluate("""()=>{const c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);return c.toDataURL().split(',')[1]}""")
  source={"name":"draft.png","mimeType":"image/png","buffer":base64.b64decode(encoded)}
+ batch=b.new_page()
+ batch.set_default_timeout(6000)
+ batch.goto(url)
+ batch.click('#batch summary')
+ batch.set_input_files('#batch input',[source,{**source,'buffer':b'bad','name':'bad.png'},{**source,'name':'second.png'}])
+ batch.click('#batch button:text("Analyze batch")')
+ batch.locator('#batch').filter(has_text='2 saved · 1 failed · 0 skipped').wait_for()
+ with batch.expect_download() as record: batch.click('#batch button:text("Save batch JSON")')
+ payload=json.loads(record.value.path().read_text())
+ assert payload['rows'][2]['report']==2 and 'error' in payload['rows'][1]
+ assert 'image' not in payload['rows'][0] and payload['threshold']==145
+ batch.reload()
+ batch.locator('#history').filter(has_text='Report 2').wait_for()
+ assert batch.locator('#history article').count()==2
+ batch.close()
  r.check('#keepImageDraft')
  r.set_input_files('#photo',source)
  r.locator('#draftStatus').filter(has_text='Image draft saved').wait_for()
