@@ -232,6 +232,62 @@ function suggestThreshold(pixels){
   return best<0?null:Math.round((first+last)/2)
 }
 if(recovering){
+  const batch=el('details'),files=el('input'),results=el('ol'),progress=el('progress')
+  batch.id='batch'
+  files.type='file'
+  files.multiple=true
+  files.accept='image/png,image/jpeg'
+  files.setAttribute('aria-label','Batch images')
+  progress.hidden=true
+  progress.setAttribute('aria-label','Images processed')
+  const stop=el('button','Stop after current image'),download=el('button','Save batch JSON')
+  const label=el('p')
+  label.setAttribute('role','status')
+  stop.hidden=download.hidden=true
+  let cancelled=false
+  stop.onclick=()=>{cancelled=true;stop.disabled=true}
+  const start=button('Analyze batch',async()=>{
+    const list=Array.from(files.files),threshold=thresholdDraft()
+    if(!list.length||list.length>20)throw Error('Choose 1 to 20 images.')
+    const rows=[]
+    cancelled=false
+    files.disabled=true
+    stop.hidden=stop.disabled=progress.hidden=false
+    download.hidden=true
+    results.replaceChildren()
+    progress.max=list.length
+    progress.value=0
+    const erase=$('eraseLocal')
+    erase.disabled=true
+    try{
+      for(const file of list){
+        if(cancelled)break
+        label.textContent='Analyzing '+(rows.length+1)+' of '+list.length+' · Threshold '+threshold
+        const row={file:file.name}
+        try{
+          if(!['image/png','image/jpeg'].includes(file.type))throw Error('Choose PNG or JPEG.')
+          const r=await api('analyze',{data:await bytes(file),threshold,ocr:false})
+          Object.assign(row,{report:r.id,size:r.size,regions:r.total??r.regions.length})
+        }catch(e){row.error=e.message||'Could not analyze image.'}
+        rows.push(row)
+        results.append(el('li',file.name+' · '+(row.error||'Report '+row.report+' · '+row.regions+' regions')))
+        progress.value=rows.length
+        await new Promise(resolve=>setTimeout(resolve,0))
+      }
+    }finally{
+      erase.disabled=files.disabled=false
+      stop.hidden=true
+      files.value=''
+    }
+    const saved=rows.filter(r=>r.report).length
+    label.textContent=saved+' saved · '+(rows.length-saved)+' failed · '+(list.length-rows.length)+' skipped'
+    download.hidden=false
+    download.onclick=()=>save('vision-batch.json',JSON.stringify({threshold,selected:list.length,rows},null,2),'application/json')
+    await refresh()
+    return label.textContent
+  })
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
     if(file&&file.size>5242880)throw Error('Choose a file up to 5 MiB')
