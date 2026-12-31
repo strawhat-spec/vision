@@ -6,30 +6,48 @@ function draftNotice(message){
   const target=document.getElementById('draftStatus')||document.getElementById('status')
   if(target)target.textContent=message
 }
+// Compare the exact saved value last loaded by this editor, separately per draft.
+const draftBaseline=new Map()
 function draftRead(key){
-  try{return JSON.parse(localStorage.getItem(draftPrefix+key))}
-  catch{draftNotice('Draft storage unavailable.');return null}
+  try{
+    const raw=localStorage.getItem(draftPrefix+key)
+    const value=JSON.parse(raw)
+    draftBaseline.set(key,raw)
+    return value
+  }catch{draftNotice('Draft storage unavailable.');return null}
+}
+function draftCurrent(key){
+  if(draftBaseline.has(key)&&localStorage.getItem(draftPrefix+key)===draftBaseline.get(key))return true
+  draftNotice('Draft changed in another tab or storage is unavailable. Copy your edits before reloading. Your changes here were not saved.')
+  return false
 }
 function draftWrite(key,value){
   try{
     const raw=JSON.stringify(value)
     if(raw.length>1200000)throw Error('Draft too large')
+    if(!draftCurrent(key))return false
     localStorage.setItem(draftPrefix+key,raw)
+    draftBaseline.set(key,raw)
     draftNotice('Unsubmitted draft saved on this device.')
     return true
   }catch{draftNotice('Latest draft not saved. Copy your input before leaving.');return false}
 }
 function draftRemove(key,expected){
   try{
-    if(expected!==undefined&&JSON.stringify(draftRead(key))!==JSON.stringify(expected))return
+    if(!draftCurrent(key))return false
+    const raw=draftBaseline.get(key)
+    if(expected!==undefined&&raw!==null&&raw!==JSON.stringify(expected))return false
     localStorage.removeItem(draftPrefix+key)
-  }catch{draftNotice('Could not clear draft storage.')}
+    draftBaseline.set(key,null)
+    return true
+  }catch{draftNotice('Could not clear draft storage.');return false}
 }
 function draftClear(){
   for(const key of Object.keys(localStorage))if(key.startsWith(draftPrefix))localStorage.removeItem(key)
 }
 // Store a selected image only when the user explicitly opts in.
 // A File is kept in IndexedDB rather than base64 localStorage.
+let imageRevision=null
 function imageDraft(mode,file){
   return new Promise((resolve,reject)=>{
     const req=indexedDB.open('vision-image-draft',1)
@@ -38,9 +56,19 @@ function imageDraft(mode,file){
     req.onsuccess=()=>{
       const db=req.result
       const tx=db.transaction('draft',mode==='read'?'readonly':'readwrite'),store=tx.objectStore('draft')
-      const action=mode==='read'?store.get('image'):mode==='put'?store.put(file,'image'):store.delete('image')
-      tx.oncomplete=()=>{db.close();resolve(action.result)}
-      tx.onabort=()=>{db.close();reject(Error('Image draft could not be saved or cleared.'))}
+      const version=store.get('revision')
+      let image,conflict=false,next
+      version.onsuccess=()=>{
+        next=version.result??null
+        if(mode==='read'){image=store.get('image');return}
+        if(mode!=='clear'&&next!==imageRevision){conflict=true;tx.abort();return}
+        if(mode==='put')store.put(file,'image')
+        else store.delete('image')
+        next=crypto.randomUUID()
+        store.put(next,'revision')
+      }
+      tx.oncomplete=()=>{db.close();imageRevision=next;resolve(image?.result)}
+      tx.onabort=()=>{db.close();reject(Error(conflict?'Image draft changed in another tab. Reload before editing it.':'Image draft storage unavailable. Keep the original file.'))}
     }
   })
 }
@@ -65,7 +93,7 @@ async function api(route='state',data){
 document.getElementById('eraseLocal').onclick=async()=>{
   if(confirm('Permanently clear this app’s saved data in this browser?')){
     try{
-      await navigator.locks.request(storageKey,async()=>{await imageDraft('delete');localStorage.removeItem(storageKey);draftClear()})
+      await navigator.locks.request(storageKey,async()=>{await imageDraft('clear');localStorage.removeItem(storageKey);draftClear()})
     }catch(e){draftNotice(e.message);return}
     location.assign('/')
   }
