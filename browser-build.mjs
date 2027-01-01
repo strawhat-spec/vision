@@ -24,3 +24,14 @@ write('public/_headers',`/*
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
 `)
+
+// Limit function invocations to health checks. Static requests keep Pages headers.
+const {createHash}=await import('node:crypto')
+const digest=createHash('sha256')
+for(const name of ['index.html','app.js','pages.js','browser.js','style.css','_headers',...pages.map(p=>p+'.html')]){
+ digest.update(name).update(read('public/'+name))
+}
+const worker=read('worker.mjs','utf8')
+const release=digest.update(worker).digest('hex').slice(0,12)
+write('public/_worker.js',worker.replace('BUILD_ID',release))
+write('public/_routes.json',JSON.stringify({version:1,include:['/api/health'],exclude:[]}))
