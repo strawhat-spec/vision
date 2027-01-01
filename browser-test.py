@@ -223,6 +223,33 @@ with sync_playwright() as pw:
  threshold=r.input_value('#threshold')
  encoded=r.evaluate("""()=>{const c=document.createElement('canvas');c.width=20;c.height=20;c.getContext('2d').fillRect(0,0,20,20);return c.toDataURL().split(',')[1]}""")
  source={"name":"draft.png","mimeType":"image/png","buffer":base64.b64decode(encoded)}
+ # A high-resolution batch must not allocate temporary base64 files or unused PNG previews.
+ large=b.new_page()
+ large.goto(url)
+ large.click('#batch summary')
+ large.evaluate("""async()=>{
+   const canvas=document.createElement('canvas')
+   canvas.width=4096;canvas.height=2048
+   const g=canvas.getContext('2d')
+   g.fillStyle='white';g.fillRect(0,0,4096,2048)
+   g.fillStyle='black';g.fillRect(128,128,2048,1024)
+   const files=new DataTransfer()
+   for(const format of ['png','jpeg']){
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/'+format))
+     files.items.add(new File([blob],'large.'+format,{type:blob.type}))
+   }
+   document.querySelector('#batch input').files=files.files
+   window.encodings=0
+   for(const [proto,key] of [[FileReader.prototype,'readAsDataURL'],[HTMLCanvasElement.prototype,'toDataURL']]){
+     const original=proto[key]
+     proto[key]=function(...args){window.encodings++;return original.apply(this,args)}
+   }
+ }""")
+ large.click('#batch button:text("Analyze batch")')
+ large.locator('#batch').filter(has_text='2 saved · 0 failed').wait_for(timeout=12000)
+ assert large.evaluate("JSON.parse(localStorage.getItem(storageKey)).reports.every(r=>r.total===1&&r.size.join(',')==='1400,700')")
+ assert large.evaluate("window.encodings") == 0,large.evaluate("window.encodings")
+ large.close()
  batch=b.new_page()
  batch.set_default_timeout(6000)
  batch.goto(url)

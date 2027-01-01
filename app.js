@@ -266,7 +266,7 @@ if(recovering){
         const row={file:file.name}
         try{
           if(!['image/png','image/jpeg'].includes(file.type))throw Error('Choose PNG or JPEG.')
-          const r=await api('analyze',{data:await bytes(file),threshold,ocr:false})
+          const r=await api('analyze',{file,threshold,ocr:false,preview:false})
           Object.assign(row,{report:r.id,size:r.size,regions:r.total??r.regions.length})
         }catch(e){row.error=e.message||'Could not analyze image.'}
         rows.push(row)
@@ -286,7 +286,7 @@ if(recovering){
     await refresh()
     return label.textContent
   })
-  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
