@@ -141,6 +141,11 @@ with sync_playwright() as pw:
    g.fillStyle='black';g.fillRect(100,100,200,300)
    const jpeg=await new Promise(done=>c.toBlob(done,'image/jpeg'))
    const exif=new Uint8Array([255,225,0,34,69,120,105,102,0,0,77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,6,0,0,0,0,0,0])
+   window.jpeg=jpeg
+   window.exif=exif
+   window.fullReads=0
+   const read=File.prototype.arrayBuffer
+   File.prototype.arrayBuffer=function(){fullReads++;return read.call(this)}
    const transfer=new DataTransfer()
    transfer.items.add(new File([jpeg.slice(0,2),exif,jpeg.slice(2)],'turned.jpg',{type:'image/jpeg'}))
    const input=document.querySelector('#photo')
@@ -168,6 +173,25 @@ with sync_playwright() as pw:
  assert rotated.evaluate('report.regions[0].box[0]')>400
  stats=rotated.evaluate('[copies,workspaces.map(c=>c.width*c.height)]')
  assert stats==[0,[0,0,0,0]],stats
+ assert rotated.evaluate('fullReads')==0,rotated.evaluate('fullReads')
+ # Mirrored and rotated EXIF variants must preserve the corner of the dark box.
+ for orientation,corner in [(1,'TL'),(2,'TR'),(3,'BR'),(4,'BL'),(5,'TL'),(6,'TR'),(7,'BR'),(8,'BL')]:
+  rotated.evaluate('''orientation=>{
+    exif[29]=orientation
+    const files=new DataTransfer()
+    files.items.add(new File([jpeg.slice(0,2),exif,jpeg.slice(2)],'orientation.jpg',{type:'image/jpeg'}))
+    const input=document.querySelector('#photo')
+    input.files=files.files
+    input.dispatchEvent(new Event('change'))
+  }''',orientation)
+  rotated.wait_for_selector('#picture:visible')
+  rotated.click('#run')
+  rotated.wait_for_selector('#run:enabled')
+  width,height=rotated.evaluate('report.size')
+  assert [width,height]==([1400,700] if orientation<=4 else [700,1400])
+  x,y=rotated.evaluate('report.regions[0].box.slice(0,2)')
+  assert ('T' if y<height/2 else 'B')+('L' if x<width/2 else 'R')==corner,orientation
+ assert rotated.evaluate('copies===0&&workspaces.every(c=>c.width===0&&c.height===0)')
  rotated.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))

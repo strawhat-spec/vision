@@ -119,7 +119,18 @@ addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
 // Check dimensions before preview or analysis allocates a decoded image.
+const checkedHeaders=new WeakMap()
 async function imageHeader(file){
+ // Blobs are immutable. Share concurrent checks without retaining a selected file.
+ if(!checkedHeaders.has(file)){
+   checkedHeaders.set(file,readImageHeader(file).catch(error=>{
+     checkedHeaders.delete(file)
+     throw error
+   }))
+ }
+ return checkedHeaders.get(file)
+}
+async function readImageHeader(file){
  requireInput(file.size<=5242880,'Choose a file up to 5 MiB')
  const header=new Uint8Array(await file.slice(0,24).arrayBuffer())
  const view=new DataView(header.buffer)
@@ -132,15 +143,22 @@ async function imageHeader(file){
    w=view.getUint32(16);h=view.getUint32(20)
  }else if(header.length>=2&&view.getUint16(0)===0xffd8){
    // JPEG metadata may precede the frame header. Skip length-delimited segments.
-   const jpeg=new DataView(await file.arrayBuffer())
-   let pos=2
-   while(pos+4<=jpeg.byteLength&&jpeg.getUint8(pos++)===255){
-     while(pos<jpeg.byteLength&&jpeg.getUint8(pos)===255)pos++
-     if(pos+3>jpeg.byteLength)break
-     const marker=jpeg.getUint8(pos++),length=jpeg.getUint16(pos)
-     if(length<2||pos+length>jpeg.byteLength||marker===0xda)break
+   // Skip large metadata blocks without buffering the full compressed image.
+   let pos=2,base=0,jpeg=view
+   while(pos+4<=file.size){
+     if(pos+10>base+jpeg.byteLength){
+       base=pos
+       jpeg=new DataView(await file.slice(base,base+16384).arrayBuffer())
+     }
+     const offset=pos-base
+     if(jpeg.getUint8(offset)!==255)break
+     const marker=jpeg.getUint8(offset+1)
+     if(marker===255){pos++;continue}
+     pos+=2
+     const length=jpeg.getUint16(offset+2)
+     if(length<2||pos+length>file.size||marker===0xda)break
      if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)&&length>=7){
-       h=jpeg.getUint16(pos+3);w=jpeg.getUint16(pos+5)
+       h=jpeg.getUint16(offset+5);w=jpeg.getUint16(offset+7)
        break
      }
      pos+=length
