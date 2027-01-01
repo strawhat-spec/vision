@@ -22,6 +22,44 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
  p=b.new_page()
  p.set_default_timeout(4500)
+ # Two 10x10 squares in successive frames move 20 pixels horizontally.
+ import base64
+ media=b.new_page()
+ requests=[]
+ media.on('request',lambda r:requests.append((r.method,r.url)))
+ media.goto(url)
+ gif=base64.b64decode('R0lGODlhUAAoAIEAAP///wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAUAAoAAAIeAABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkx4DqFzJEmVKljBddoQZU+ZGmi1tasS5UudOngF8ZgQaVOhFokaPAk1qESnTp1CjSp1KtarVq1izat3KtavXr2DDih1LtqzZs1kDAgAh+QQBCgACACwKAAoAHgAKAIH///8AAAAAAAAAAAAIQwABCBxIUIDBgwgDKFzIkKBDAAgjCmBIMcDDghIPVmx4UWBGjRsVdvT4cWJIiyNLmgw5EmLJkyg7qoTZcubJmi9PBgQAOw==')
+ media.set_input_files('#photo',{'name':'move.gif','mimeType':'image/gif','buffer':gif})
+ media.click('#run')
+ media.locator('#results').filter(has_text='Motion tracks').wait_for(timeout=7000)
+ assert media.evaluate('report.tracks')=={'1':[[0,15,15],[1,35,15]]}
+ assert not any('/ocr/' in u for _,u in requests)
+ assert media.evaluate('''async()=>{
+   const bytes=Uint8Array.from(atob('R0lGODlhUAAoAIEAAP///wAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAUAAoAAAIeAABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkx4DqFzJEmVKljBddoQZU+ZGmi1tasS5UudOngF8ZgQaVOhFokaPAk1qESnTp1CjSp1KtarVq1izat3KtavXr2DDih1LtqzZs1kDAgAh+QQBCgACACwKAAoAHgAKAIH///8AAAAAAAAAAAAIQwABCBxIUIDBgwgDKFzIkKBDAAgjCmBIMcDDghIPVmx4UWBGjRsVdvT4cWJIiyNLmgw5EmLJkyg7qoTZcubJmi9PBgQAOw=='),c=>c.charCodeAt(0))
+   bytes.set([255,255,255,255],6)
+   try{await api('analyze',{file:new Blob([bytes]),threshold:145})}
+   catch(e){return e.message.includes('megapixels')}
+ }''')
+ media.evaluate('''()=>{
+   const c=document.createElement('canvas')
+   c.width=600;c.height=120
+   const g=c.getContext('2d')
+   g.fillStyle='white';g.fillRect(0,0,600,120)
+   g.fillStyle='black';g.font='bold 64px sans-serif';g.fillText('VISION TEST',24,85)
+   return new Promise(done=>c.toBlob(blob=>{
+     const files=new DataTransfer()
+     files.items.add(new File([blob],'letters.png',{type:'image/png'}))
+     const input=document.querySelector('#photo')
+     input.files=files.files;input.dispatchEvent(new Event('change'));done()
+   }))
+ }''')
+ media.check('#ocr')
+ media.click('#run')
+ media.wait_for_selector('#run:enabled',timeout=35000)
+ assert 'VISION TEST' in media.inner_text('#results'),media.inner_text('#status')+media.inner_text('#results')[:120]
+ assert any('/ocr/' in u for _,u in requests)
+ assert all(m=='GET' and u.startswith((url+'/','blob:', 'data:')) for m,u in requests),[(m,u[:60]) for m,u in requests]
+ media.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
