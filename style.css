@@ -85,3 +85,9 @@ nav a:hover{transform:translateY(-2px)}
 .deck article:nth-child(3){animation-delay:.16s}
 }
 @keyframes arrive{from{opacity:0;transform:translateY(-12px)}}
+#semanticSearch{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px}
+#semanticSearch p,#semanticSearch li{font-size:14px;margin:8px 0;overflow-wrap:anywhere}
+#semanticSearch ol{margin:0;padding-left:20px}
+#semanticSearch li{border-top:1px solid var(--line);padding-top:12px}
+#semanticSearch [hidden],#semanticSearch p:empty{display:none}
+#semanticSearch :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
