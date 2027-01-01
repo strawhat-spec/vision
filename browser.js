@@ -167,28 +167,25 @@ async function processRequest(db,route,data){
 }
 // Never send pixels to a remote OCR endpoint. Fetch the engine and English data on demand.
 async function recognizeEnglish(canvas){
- const root=location.origin+'/ocr'
- let worker,timer,finished=false
- const recognize=async()=>{
-   const {default:Tesseract}=await import('/ocr/tesseract.esm.min.js')
-   if(finished)return
-   worker=await Tesseract.createWorker('eng',1,{
-     workerPath:root+'/worker.min.js',workerBlobURL:false,corePath:root+'/tesseract-core-lstm.wasm.js',
-     langPath:root,cacheMethod:'none',errorHandler:()=>{}
-   })
-   if(finished){await worker.terminate();return}
-   await worker.setParameters({tessedit_pageseg_mode:'6'})
-   const result=await worker.recognize(canvas)
-   return result.data.text.slice(0,5000)
- }
+ let worker,timer
  try{
-   return await Promise.race([recognize(),new Promise((_,reject)=>{timer=setTimeout(reject,30000)})])
+   worker=new Worker('/ocr/session.js',{type:'module'})
+   return await new Promise((resolve,reject)=>{
+     timer=setTimeout(reject,30000)
+     worker.onerror=event=>{event.preventDefault();reject()}
+     worker.onmessageerror=()=>reject()
+     worker.onmessage=({data})=>typeof data.text==='string'?resolve(data.text):reject()
+     canvas.toBlob(blob=>{
+       if(!blob)return reject()
+       if(worker)worker.postMessage(blob)
+     })
+   })
  }catch{
-   throw Error('Local OCR unavailable. Retry with English text reading switched off.')
+   throw Error('Local OCR unavailable. Check your connection and retry, or switch off English text reading.')
  }finally{
-   finished=true
    clearTimeout(timer)
-   if(worker)await worker.terminate()
+   worker?.terminate()
+   worker=null
  }
 }
 async function trackGif(source,canvas,data,header){
