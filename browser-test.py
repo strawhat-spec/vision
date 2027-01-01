@@ -24,7 +24,8 @@ with sync_playwright() as pw:
  p.set_default_timeout(4500)
  # Two 10x10 squares in successive frames move 20 pixels horizontally.
  import base64
- media=b.new_page()
+ media_context=b.new_context()
+ media=media_context.new_page()
  requests=[]
  media.on('request',lambda r:requests.append((r.method,r.url)))
  media.goto(url)
@@ -53,13 +54,33 @@ with sync_playwright() as pw:
      input.files=files.files;input.dispatchEvent(new Event('change'));done()
    }))
  }''')
+ # While OCR is waiting for the English model, another tab can still read committed reports.
+ peer=media.context.new_page()
+ peer.goto(url)
+ media.evaluate("""()=>{
+   const recognize=recognizeEnglish
+   recognizeEnglish=async canvas=>{
+     await new Promise(resume=>{window.resumeOCR=resume;document.body.dataset.ocr="loading"})
+     return recognize(canvas)
+   }
+ }""")
  media.check('#ocr')
  media.click('#run')
+ media.wait_for_selector("body[data-ocr=loading]",timeout=5000)
+ snapshot=peer.evaluate("""()=>Promise.race([
+   Promise.all([api('state'),api('manage'),api('report',{id:1}),api('metrics',{ids:[1]})])
+     .then(([state,manage,report,metrics])=>[state.history.length,manage.history.length,report.id,metrics.length]),
+   new Promise(resolve=>setTimeout(()=>resolve('blocked'),1500))
+ ])""")
+ media.evaluate('resumeOCR()')
+ assert snapshot==[1,1,1,1],snapshot
  media.wait_for_selector('#run:enabled',timeout=35000)
+ assert peer.evaluate("api('state').then(s=>s.history.length)") == 2
+ peer.close()
  assert 'VISION TEST' in media.inner_text('#results'),media.inner_text('#status')+media.inner_text('#results')[:120]
  assert any('/ocr/' in u for _,u in requests)
  assert all(m=='GET' and u.startswith((url+'/','blob:', 'data:')) for m,u in requests),[(m,u[:60]) for m,u in requests]
- media.close()
+ media_context.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
