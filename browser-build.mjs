@@ -31,6 +31,8 @@ for(const name of ['index.html','app.js','pages.js','browser.js','style.css','_h
  digest.update(name).update(read('public/'+name))
 }
 mkdirSync('public/ocr',{recursive:true})
+copyFileSync('ocr-session.js','public/ocr/session.js')
+digest.update('session.js').update(read('ocr-session.js'))
 for(const path of [
  ...['tesseract.esm.min.js','worker.min.js','worker.min.js.LICENSE.txt','tesseract.min.js.LICENSE.txt'].map(f=>'tesseract.js/dist/'+f),
  'tesseract.js-core/tesseract-core-lstm.wasm.js','@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',

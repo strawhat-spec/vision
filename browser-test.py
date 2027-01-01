@@ -7,6 +7,10 @@ routes='reports compare'
 class Handler(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_GET(self):
+  if self.path=='/ocr/eng.traineddata.gz' and not getattr(self.server,'failed_once',False):
+   self.server.failed_once=True
+   self.send_error(503)
+   return
   if self.path[1:] in routes.split():self.path+='.html'
   self.path='/public'+self.path
   super().do_GET()
@@ -74,6 +78,15 @@ with sync_playwright() as pw:
  ])""")
  media.evaluate('resumeOCR()')
  assert snapshot==[1,1,1,1],snapshot
+ # First English model download fails. Keep the input and retry in this tab.
+ media.wait_for_selector('#run:enabled',timeout=8000)
+ assert server.failed_once and 'OCR' in media.inner_text('#status')
+ assert peer.evaluate("api('state').then(s=>s.history.length)")==1
+ assert media.evaluate("document.querySelector('#photo').files[0].name")=='letters.png'
+ media.evaluate("delete document.body.dataset.ocr")
+ media.click('#run')
+ media.wait_for_selector("body[data-ocr=loading]",timeout=5000)
+ media.evaluate('resumeOCR()')
  media.wait_for_selector('#run:enabled',timeout=35000)
  assert peer.evaluate("api('state').then(s=>s.history.length)") == 2
  peer.close()
