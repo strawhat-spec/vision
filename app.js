@@ -336,13 +336,15 @@ if(recovering){
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
-    if(file)await imageHeader(file)
-    const source=file?await createImageBitmap(file):$('sample')
+    const gif=file&&await imageHeader(file)
+    const preview=file&&!gif&&decodedPreview(file)
+    const source=file?(preview||await createImageBitmap(file)):$('sample')
+    const canvas=el('canvas')
     try{
-      const scale=Math.min(1,1400/Math.max(source.width,source.height))
-      const canvas=el('canvas')
-      const w=canvas.width=Math.max(1,Math.round(source.width*scale))
-      const h=canvas.height=Math.max(1,Math.round(source.height*scale))
+      const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height
+      const scale=Math.min(1,1400/Math.max(width,height))
+      const w=canvas.width=Math.max(1,Math.round(width*scale))
+      const h=canvas.height=Math.max(1,Math.round(height*scale))
       const g=canvas.getContext('2d')
       g.fillStyle='white'
       g.fillRect(0,0,w,h)
@@ -353,7 +355,10 @@ if(recovering){
       $('threshold').value=value
       $('threshold').dispatchEvent(new Event('input'))
       return 'Suggested '+value+' from image contrast. Adjust the slider or analyze to save a report.'
-    }finally{if(file)source.close()}
+    }finally{
+      canvas.width=canvas.height=0
+      if(file&&!preview)source.close()
+    }
   })
   suggest.id='suggestThreshold'
   $('threshold').parentElement.after(suggest)
@@ -414,8 +419,13 @@ function resetView(){
   $('regionCount').textContent='Geometry analysis';
 }
 // Keep one preview URL at a time. An earlier decode must never replace a later selection.
-let previewURL=null
+let previewURL=null,previewFile=null
+function decodedPreview(file){
+  const picture=$('picture')
+  return file===previewFile&&picture.complete&&picture.naturalWidth?picture:null
+}
 function clearPreview(){
+  previewFile=null
   const picture=$('picture')
   picture.hidden=true
   picture.removeAttribute('src')
@@ -450,6 +460,7 @@ async function previewSelection(){
   try{
     await picture.decode()
     if(previewURL!==url)return
+    previewFile=file
     if($('mode').textContent==='Selected input')picture.hidden=false
     if($('status').textContent==='Loading preview…')$('status').textContent='Ready'
   }catch{

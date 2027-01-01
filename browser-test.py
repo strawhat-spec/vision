@@ -1,5 +1,5 @@
 """Run python browser-test.py after node browser-build.mjs with Playwright Chromium."""
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 import threading,http.server,os
 from pathlib import Path
 name='vision'
@@ -130,6 +130,45 @@ with sync_playwright() as pw:
  assert outcome[:2]==[[[1400,700],'VISION TEST',0]]*2,outcome
  assert len(outcome)==4 and all('12 megapixels' in x for x in outcome[2:]),outcome
  media_context.close()
+ # Orientation 6 rotates the 2000 x 1000 source clockwise. Reuse its decoded preview.
+ rotated=b.new_page()
+ rotated.goto(url)
+ rotated.evaluate('''async()=>{
+   const c=document.createElement('canvas')
+   c.width=2000;c.height=1000
+   const g=c.getContext('2d')
+   g.fillStyle='white';g.fillRect(0,0,2000,1000)
+   g.fillStyle='black';g.fillRect(100,100,200,300)
+   const jpeg=await new Promise(done=>c.toBlob(done,'image/jpeg'))
+   const exif=new Uint8Array([255,225,0,34,69,120,105,102,0,0,77,77,0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,6,0,0,0,0,0,0])
+   const transfer=new DataTransfer()
+   transfer.items.add(new File([jpeg.slice(0,2),exif,jpeg.slice(2)],'turned.jpg',{type:'image/jpeg'}))
+   const input=document.querySelector('#photo')
+   input.files=transfer.files
+   input.dispatchEvent(new Event('change'))
+ }''')
+ rotated.wait_for_selector('#picture:visible')
+ assert rotated.evaluate("document.querySelector('#picture').naturalWidth")==1000
+ rotated.evaluate('''()=>{
+   const decode=createImageBitmap,create=document.createElement.bind(document)
+   window.copies=0;window.workspaces=[]
+   window.createImageBitmap=(...args)=>{copies++;return decode(...args)}
+   document.createElement=(...args)=>{
+     const item=create(...args)
+     if(item instanceof HTMLCanvasElement)workspaces.push(item)
+     return item
+   }
+ }''')
+ for _ in range(3):
+  rotated.click('#suggestThreshold')
+  rotated.wait_for_selector('#suggestThreshold:enabled')
+ rotated.click('#run')
+ rotated.wait_for_selector('#run:enabled')
+ assert rotated.evaluate('report.size')==[700,1400]
+ assert rotated.evaluate('report.regions[0].box[0]')>400
+ stats=rotated.evaluate('[copies,workspaces.map(c=>c.width*c.height)]')
+ assert stats==[0,[0,0,0,0]],stats
+ rotated.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
@@ -320,7 +359,7 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
    p.goto(url+'/'+path)
-   p.wait_for_function("document.querySelector('#count').textContent.length>0")
+   expect(p.locator('#count')).not_to_have_text('')
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
  assert not errors,errors
  # Opt-in image and threshold recovery; analysis clears the matching draft.
@@ -378,7 +417,7 @@ with sync_playwright() as pw:
    URL.revokeObjectURL=url=>{window.revoked.push(url);release.call(URL,url)}
  }""")
  failed.set_input_files('#photo',source)
- failed.wait_for_function("document.querySelector('#picture').naturalWidth===20")
+ expect(failed.locator('#picture')).to_have_js_property('naturalWidth',20)
  firstURL=failed.get_attribute('#picture','src')
  failed.set_input_files('#photo',{**source,'buffer':bytes(5242881)})
  failed.locator('#status').filter(has_text='5 MiB').wait_for()
@@ -388,7 +427,7 @@ with sync_playwright() as pw:
  failed.locator('#status').filter(has_text='Could not preview').wait_for()
  assert failed.is_hidden('#picture')
  failed.set_input_files('#photo',source)
- failed.wait_for_function("document.querySelector('#picture').naturalWidth===20")
+ expect(failed.locator('#picture')).to_have_js_property('naturalWidth',20)
  failed.click('#run')
  failed.wait_for_selector('#imageViewport')
  assert failed.evaluate('window.encoded')==0
@@ -407,7 +446,10 @@ with sync_playwright() as pw:
  })''')
  batch.set_input_files('#batch input',[source,{**source,'name':'other.png'}])
  batch.click('#batch button:text("Analyze batch")')
- batch.wait_for_function("async()=> (await navigator.locks.query()).pending.some(lock=>lock.name===storageKey)")
+ for _ in range(100):
+  if batch.evaluate("async()=> (await navigator.locks.query()).pending.some(lock=>lock.name===storageKey)"):break
+  batch.wait_for_timeout(25)
+ else:raise AssertionError('Batch did not queue for the workspace lock')
  batch.click('#batch button:text("Stop after current image")')
  batch.evaluate("unlock()")
  batch.wait_for_selector('#batch button:text("Analyze batch"):enabled')
@@ -463,7 +505,7 @@ with sync_playwright() as pw:
  batch.get_by_label('Select report 3',exact=True).check()
  batch.once('dialog',lambda d:d.accept())
  batch.click('#deleteSelected')
- batch.wait_for_function("document.querySelectorAll('#history article').length===3")
+ expect(batch.locator('#history article')).to_have_count(3)
  assert batch.evaluate("JSON.parse(localStorage.getItem(storageKey)).reports.map(r=>r.id)")==[4,2,1]
  assert batch.evaluate("JSON.parse(localStorage.getItem(storageKey)).serial")==5
  batch.close()

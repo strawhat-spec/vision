@@ -178,16 +178,19 @@ async function processRequest(db,route,data){
      const {g,analysis,tracks}=await trackGif(source,canvas,data,bytes)
      return await finishReport(db,data,start,canvas,g,analysis,tracks)
    }
-   const image=await createImageBitmap(source)
+   // Reuse the selected still image at its EXIF-oriented intrinsic dimensions.
+   const preview=typeof decodedPreview==='function'&&decodedPreview(source)
+   const image=preview||await createImageBitmap(source)
    let g
    try{
-     const scale=Math.min(1,1400/Math.max(image.width,image.height))
-     canvas.width=Math.max(1,Math.round(image.width*scale))
-     canvas.height=Math.max(1,Math.round(image.height*scale))
+     const width=image.naturalWidth||image.width,height=image.naturalHeight||image.height
+     const scale=Math.min(1,1400/Math.max(width,height))
+     canvas.width=Math.max(1,Math.round(width*scale))
+     canvas.height=Math.max(1,Math.round(height*scale))
      g=canvas.getContext('2d')
      requireInput(g,'Image canvas unavailable. Try again with a smaller image.')
      g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(image,0,0,canvas.width,canvas.height)
-   }finally{image.close()}
+   }finally{if(!preview)image.close()}
    return await finishReport(db,data,start,canvas,g,detectRegions(canvas,g,data),{})
  }finally{
    // Release each backing store before the next file, including on analysis failure.
