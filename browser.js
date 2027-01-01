@@ -125,14 +125,26 @@ async function processRequest(db,route,data){
  requireInput(source.size<=5242880,'Choose a file up to 5 MiB')
  const bytes=new Uint8Array(await source.slice(0,2).arrayBuffer())
  requireInput((bytes[0]===137&&bytes[1]===80)||(bytes[0]===255&&bytes[1]===216),'Choose a valid PNG or JPEG.')
- const image=await createImageBitmap(source)
- const scale=Math.min(1,1400/Math.max(image.width,image.height))
  const canvas=document.createElement('canvas')
- const w=canvas.width=Math.max(1,Math.round(image.width*scale)),h=canvas.height=Math.max(1,Math.round(image.height*scale))
- const g=canvas.getContext('2d')
  try{
-   g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(image,0,0,w,h)
- }finally{image.close()}
+   const image=await createImageBitmap(source)
+   let g
+   try{
+     const scale=Math.min(1,1400/Math.max(image.width,image.height))
+     canvas.width=Math.max(1,Math.round(image.width*scale))
+     canvas.height=Math.max(1,Math.round(image.height*scale))
+     g=canvas.getContext('2d')
+     requireInput(g,'Image canvas unavailable. Try again with a smaller image.')
+     g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(image,0,0,canvas.width,canvas.height)
+   }finally{image.close()}
+   return analyzeCanvas(db,data,start,canvas,g)
+ }finally{
+   // Release each backing store before the next file, including on analysis failure.
+   canvas.width=canvas.height=0
+ }
+}
+function analyzeCanvas(db,data,start,canvas,g){
+ const {width:w,height:h}=canvas
  const pixels=g.getImageData(0,0,w,h).data,mask=new Uint8Array(w*h),queue=new Uint32Array(w*h)
  for(let i=0;i<mask.length;i++)mask[i]=(.299*pixels[4*i]+.587*pixels[4*i+1]+.114*pixels[4*i+2])<data.threshold
  // Keep the largest 100 regions in stable area order while scanning.

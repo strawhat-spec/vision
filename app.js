@@ -286,7 +286,7 @@ if(recovering){
     await refresh()
     return label.textContent
   })
-  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Single-image previews are released on replacement. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Temporary canvases are released after each file. Single-image previews are released on replacement. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
