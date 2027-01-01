@@ -336,7 +336,7 @@ if(recovering){
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
-    if(file&&file.size>5242880)throw Error('Choose a file up to 5 MiB')
+    if(file)await imageHeader(file)
     const source=file?await createImageBitmap(file):$('sample')
     try{
       const scale=Math.min(1,1400/Math.max(source.width,source.height))
@@ -433,6 +433,16 @@ async function previewSelection(){
     $('mode').textContent='Preview unavailable'
     $('status').textContent='Choose a file up to 5 MiB'
     return
+  }
+  if(recovering){
+    try{await imageHeader(file)}
+    catch(error){
+      if($('photo').files[0]!==file)return
+      $('mode').textContent='Preview unavailable'
+      $('status').textContent=error.message
+      return
+    }
+    if($('photo').files[0]!==file)return
   }
   const url=previewURL=URL.createObjectURL(file)
   picture.src=url

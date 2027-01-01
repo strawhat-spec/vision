@@ -118,6 +118,38 @@ document.getElementById('eraseLocal').onclick=async()=>{
 addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
+// Check dimensions before preview or analysis allocates a decoded image.
+async function imageHeader(file){
+ requireInput(file.size<=5242880,'Choose a file up to 5 MiB')
+ const header=new Uint8Array(await file.slice(0,24).arrayBuffer())
+ const view=new DataView(header.buffer)
+ if(header.length>=10&&/^GIF8[79]a/.test(String.fromCharCode(...header))){
+   requireInput(view.getUint16(6,true)*view.getUint16(8,true)<=900000,'Use a GIF up to 0.9 megapixels per frame.')
+   return header
+ }
+ let w,h
+ if(header.length===24&&view.getUint32(0)===0x89504e47){
+   w=view.getUint32(16);h=view.getUint32(20)
+ }else if(header.length>=2&&view.getUint16(0)===0xffd8){
+   // JPEG metadata may precede the frame header. Skip length-delimited segments.
+   const jpeg=new DataView(await file.arrayBuffer())
+   let pos=2
+   while(pos+4<=jpeg.byteLength&&jpeg.getUint8(pos++)===255){
+     while(pos<jpeg.byteLength&&jpeg.getUint8(pos)===255)pos++
+     if(pos+3>jpeg.byteLength)break
+     const marker=jpeg.getUint8(pos++),length=jpeg.getUint16(pos)
+     if(length<2||pos+length>jpeg.byteLength||marker===0xda)break
+     if(marker>=0xc0&&marker<=0xcf&&![0xc4,0xc8,0xcc].includes(marker)&&length>=7){
+       h=jpeg.getUint16(pos+3);w=jpeg.getUint16(pos+5)
+       break
+     }
+     pos+=length
+   }
+ }
+ requireInput(w&&h,'Could not preview this image. Choose a valid PNG, JPEG or GIF.')
+ requireInput(w*h<=12000000,'Use an image up to 12 megapixels.')
+ return null
+}
 async function processRequest(db,route,data){
  if(route==='state')return {ocr:true,history:db.reports.map(({id,created,threshold,size,total,regions})=>({id,created,threshold,size,total:total??regions.length}))}
  if(route==='metrics'){
@@ -139,13 +171,10 @@ async function processRequest(db,route,data){
  const start=performance.now()
  // Batch files are already Blobs. Avoid creating base64 strings and copying the full image.
  const source=data.file??new Blob([Uint8Array.from(atob(data.data),c=>c.charCodeAt(0))])
- requireInput(source.size<=5242880,'Choose a file up to 5 MiB')
- const bytes=new Uint8Array(await source.slice(0,10).arrayBuffer())
- const gif=bytes.length===10&&/^GIF8[79]a/.test(String.fromCharCode(...bytes))
- requireInput(gif||(bytes[0]===137&&bytes[1]===80)||(bytes[0]===255&&bytes[1]===216),'Choose a valid PNG, JPEG or GIF.')
+ const bytes=await imageHeader(source)
  const canvas=document.createElement('canvas')
  try{
-   if(gif){
+   if(bytes){
      const {g,analysis,tracks}=await trackGif(source,canvas,data,bytes)
      return await finishReport(db,data,start,canvas,g,analysis,tracks)
    }

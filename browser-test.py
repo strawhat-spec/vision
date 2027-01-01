@@ -62,7 +62,7 @@ with sync_playwright() as pw:
  peer=media.context.new_page()
  peer.goto(url)
  media.evaluate("""()=>{
-   const recognize=recognizeEnglish
+   const recognize=window.realOCR=recognizeEnglish
    recognizeEnglish=async canvas=>{
      await new Promise(resume=>{window.resumeOCR=resume;document.body.dataset.ocr="loading"})
      return recognize(canvas)
@@ -93,6 +93,42 @@ with sync_playwright() as pw:
  assert 'VISION TEST' in media.inner_text('#results'),media.inner_text('#status')+media.inner_text('#results')[:120]
  assert any('/ocr/' in u for _,u in requests)
  assert all(m=='GET' and u.startswith((url+'/','blob:', 'data:')) for m,u in requests),[(m,u[:60]) for m,u in requests]
+ # Repeat recognition on scaled 8 MP inputs and ensure sessions terminate.
+ media.evaluate("""()=>{
+   recognizeEnglish=window.realOCR
+   const Native=Worker
+   window.sessions=0
+   window.Worker=class extends Native{
+     constructor(...args){super(...args);sessions++}
+     terminate(){sessions--;super.terminate()}
+   }
+ }""")
+ outcome=media.evaluate("""async()=>{
+   const c=document.createElement('canvas')
+   c.width=4000;c.height=2000
+   const g=c.getContext('2d')
+   g.fillStyle='white';g.fillRect(0,0,c.width,c.height)
+   g.fillStyle='black';g.font='bold 200px sans-serif';g.fillText('VISION TEST',100,400)
+   const results=[]
+   for(const type of ['image/png','image/jpeg']){
+     const file=await new Promise(done=>c.toBlob(done,type))
+     const r=await api('analyze',{file,threshold:145,ocr:true,preview:false})
+     results.push([r.size,r.text.trim(),sessions])
+   }
+   c.width=4100;c.height=3000
+   const original=createImageBitmap
+   window.createImageBitmap=()=>{throw Error('decoded oversized image')}
+   for(const type of ['image/png','image/jpeg']){
+     const file=await new Promise(done=>c.toBlob(done,type))
+     try{await api('analyze',{file,threshold:145,ocr:true})}
+     catch(e){results.push(e.message)}
+   }
+   window.createImageBitmap=original
+   c.width=c.height=0
+   return results
+ }""")
+ assert outcome[:2]==[[[1400,700],'VISION TEST',0]]*2,outcome
+ assert len(outcome)==4 and all('12 megapixels' in x for x in outcome[2:]),outcome
  media_context.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
