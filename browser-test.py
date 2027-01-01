@@ -338,6 +338,26 @@ with sync_playwright() as pw:
  batch.reload()
  batch.locator('#history').filter(has_text='Report 2').wait_for()
  assert batch.locator('#history article').count()==5
+ # Selective removal is confirmed and rejects stale history as a unit.
+ assert batch.get_by_text('Select report 5',exact=True).is_visible()
+ batch.get_by_label('Select report 5',exact=True).check()
+ batch.get_by_label('Select report 3',exact=True).check()
+ batch.once('dialog',lambda d:d.dismiss())
+ batch.click('#deleteSelected')
+ assert batch.locator('#history article').count()==5
+ batch.evaluate("window.original=localStorage.getItem(storageKey); localStorage.setItem(storageKey,original+' ')")
+ batch.once('dialog',lambda d:d.accept())
+ batch.click('#deleteSelected')
+ batch.locator('#status').filter(has_text='History changed').wait_for()
+ assert batch.evaluate("localStorage.getItem(storageKey)===original+' '")
+ batch.reload()
+ batch.get_by_label('Select report 5',exact=True).check()
+ batch.get_by_label('Select report 3',exact=True).check()
+ batch.once('dialog',lambda d:d.accept())
+ batch.click('#deleteSelected')
+ batch.wait_for_function("document.querySelectorAll('#history article').length===3")
+ assert batch.evaluate("JSON.parse(localStorage.getItem(storageKey)).reports.map(r=>r.id)")==[4,2,1]
+ assert batch.evaluate("JSON.parse(localStorage.getItem(storageKey)).serial")==5
  batch.close()
  r.check('#keepImageDraft')
  r.set_input_files('#photo',source)

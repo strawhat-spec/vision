@@ -102,7 +102,23 @@ function saveImageDraft(){
   }else queueImage('delete',null,epoch)
 }
 async function refresh() {
-  const state = await api();
+  const state = recovering?await api('manage'):await api();
+  const selected=new Set()
+  async function removeReports(ids){
+    if(!confirm('Permanently delete reports '+ids.map(id=>'#'+id).join(', ')+' from this browser?'))return 'Deletion cancelled.'
+    await api('deleteSelected',{ids,snapshot:state.snapshot})
+    if(ids.includes(report?.id)){report=null;$('results').replaceChildren();resetView()}
+    await refresh()
+    return ids.length+' deleted.'
+  }
+  let remove
+  if(recovering){
+    $('deleteSelected')?.remove()
+    remove=button('Delete selected reports',()=>removeReports([...selected]))
+    remove.id='deleteSelected'
+    remove.hidden=true
+    $('history').before(remove)
+  }
   $('ocr').disabled = !state.ocr;
   $('count').textContent = state.ocr?'OCR available':'Install Tesseract for OCR';
   quickIndex.clear()
@@ -113,8 +129,21 @@ async function refresh() {
     const meta=Number.isFinite(h.threshold)?' · Threshold '+h.threshold:''
     const row=card('history','Report '+h.id,h.created+' UTC'+(size?' · '+size:'')+meta)
     indexEntry(row,h.id,[h.created,size,meta],!meta?'':h.threshold<145?'low':h.threshold>145?'high':'normal')
+    if(recovering){
+      const label=el('label'),check=el('input')
+      check.type='checkbox'
+      check.onchange=()=>{
+        if(check.checked)selected.add(h.id)
+        else selected.delete(h.id)
+        remove.hidden=!selected.size
+        remove.textContent='Delete selected reports ('+selected.size+')'
+      }
+      label.append(check,'Select report '+h.id)
+      row.append(label)
+    }
     row.append(button('View data',async ()=>show(await api('report',{id:h.id}))),
       button('Delete',async ()=>{
+        if(recovering)return removeReports([h.id])
         await api('delete',{id:h.id});
         if (report?.id===h.id) { report=null; $('results').replaceChildren(); resetView(); }
         await refresh();
