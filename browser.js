@@ -75,6 +75,9 @@ function imageDraft(mode,file){
 function requireInput(ok,message){if(!ok)throw Error(message)}
 function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
 async function api(route='state',data,signal){
+  // Read the last committed snapshot while another tab is decoding or running OCR.
+  // Writers still serialize storage changes, including deletion's snapshot check.
+  const readOnly=['state','report','metrics','manage'].includes(route)
   const execute=async()=>{
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{reports:[],serial:0}
@@ -86,7 +89,7 @@ async function api(route='state',data,signal){
       db.reports=db.reports.filter(r=>!ids.has(r.id))
     }
     const result=route==='deleteSelected'?null:await processRequest(db,route,data)
-    if(['state', 'report', 'metrics'].includes(route))return result
+    if(readOnly)return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
       try{
@@ -99,6 +102,7 @@ async function api(route='state',data,signal){
     }
     return result
   }
+  if(readOnly)return execute()
   requireInput(navigator.locks,'Please use a browser with Web Locks over HTTPS.')
   // Stop queued work only. An active analysis finishes its atomic save.
   return navigator.locks.request(storageKey,{signal},execute)
