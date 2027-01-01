@@ -78,7 +78,14 @@ async function api(route='state',data,signal){
   const execute=async()=>{
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{reports:[],serial:0}
-    const result=await processRequest(db,route,data)
+    if(route==='manage')return {...await processRequest(db,'state'),snapshot:raw}
+    if(route==='deleteSelected'){
+      requireInput(data.snapshot===raw,'History changed. Reload before deleting reports.')
+      const ids=new Set(data.ids)
+      requireInput(ids.size>0&&db.reports.filter(r=>ids.has(r.id)).length===ids.size,'Select existing reports.')
+      db.reports=db.reports.filter(r=>!ids.has(r.id))
+    }
+    const result=route==='deleteSelected'?null:await processRequest(db,route,data)
     if(['state', 'report', 'metrics'].includes(route))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
