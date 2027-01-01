@@ -1,0 +1,28 @@
+name: Cloudflare Pages build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: node browser-build.mjs
+      - run: node --test edge-test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vision-pages
+          path: public/
+          if-no-files-found: error
+          retention-days: 3
