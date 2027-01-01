@@ -115,7 +115,7 @@ addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
 async function processRequest(db,route,data){
- if(route==='state')return {ocr:false,history:db.reports.map(({id,created,threshold,size,total,regions})=>({id,created,threshold,size,total:total??regions.length}))}
+ if(route==='state')return {ocr:true,history:db.reports.map(({id,created,threshold,size,total,regions})=>({id,created,threshold,size,total:total??regions.length}))}
  if(route==='metrics'){
    return data.ids.map(id=>{
      const r=db.reports.find(item=>item.id===Number(id))
@@ -136,10 +136,15 @@ async function processRequest(db,route,data){
  // Batch files are already Blobs. Avoid creating base64 strings and copying the full image.
  const source=data.file??new Blob([Uint8Array.from(atob(data.data),c=>c.charCodeAt(0))])
  requireInput(source.size<=5242880,'Choose a file up to 5 MiB')
- const bytes=new Uint8Array(await source.slice(0,2).arrayBuffer())
- requireInput((bytes[0]===137&&bytes[1]===80)||(bytes[0]===255&&bytes[1]===216),'Choose a valid PNG or JPEG.')
+ const bytes=new Uint8Array(await source.slice(0,10).arrayBuffer())
+ const gif=bytes.length===10&&/^GIF8[79]a/.test(String.fromCharCode(...bytes))
+ requireInput(gif||(bytes[0]===137&&bytes[1]===80)||(bytes[0]===255&&bytes[1]===216),'Choose a valid PNG, JPEG or GIF.')
  const canvas=document.createElement('canvas')
  try{
+   if(gif){
+     const {g,analysis,tracks}=await trackGif(source,canvas,data,bytes)
+     return await finishReport(db,data,start,canvas,g,analysis,tracks)
+   }
    const image=await createImageBitmap(source)
    let g
    try{
@@ -150,13 +155,77 @@ async function processRequest(db,route,data){
      requireInput(g,'Image canvas unavailable. Try again with a smaller image.')
      g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(image,0,0,canvas.width,canvas.height)
    }finally{image.close()}
-   return analyzeCanvas(db,data,start,canvas,g)
+   return await finishReport(db,data,start,canvas,g,detectRegions(canvas,g,data),{})
  }finally{
    // Release each backing store before the next file, including on analysis failure.
    canvas.width=canvas.height=0
  }
 }
-function analyzeCanvas(db,data,start,canvas,g){
+// Never send pixels to a remote OCR endpoint. Fetch the engine and English data on demand.
+async function recognizeEnglish(canvas){
+ const root=location.origin+'/ocr'
+ let worker,timer,finished=false
+ const recognize=async()=>{
+   const {default:Tesseract}=await import('/ocr/tesseract.esm.min.js')
+   if(finished)return
+   worker=await Tesseract.createWorker('eng',1,{
+     workerPath:root+'/worker.min.js',workerBlobURL:false,corePath:root+'/tesseract-core-lstm.wasm.js',
+     langPath:root,cacheMethod:'none',errorHandler:()=>{}
+   })
+   if(finished){await worker.terminate();return}
+   await worker.setParameters({tessedit_pageseg_mode:'6'})
+   const result=await worker.recognize(canvas)
+   return result.data.text.slice(0,5000)
+ }
+ try{
+   return await Promise.race([recognize(),new Promise((_,reject)=>{timer=setTimeout(reject,30000)})])
+ }catch{
+   throw Error('Local OCR unavailable. Retry with English text reading switched off.')
+ }finally{
+   finished=true
+   clearTimeout(timer)
+   if(worker)await worker.terminate()
+ }
+}
+async function trackGif(source,canvas,data,header){
+ requireInput(typeof ImageDecoder!=='undefined'&&await ImageDecoder.isTypeSupported('image/gif'),'GIF tracking needs a browser with ImageDecoder support.')
+ const dimensions=new DataView(header.buffer)
+ const w=dimensions.getUint16(6,true),h=dimensions.getUint16(8,true)
+ requireInput(w&&h&&w*h<=900000,'Use a GIF up to 0.9 megapixels per frame.')
+ const decoder=new ImageDecoder({type:'image/gif',data:await source.arrayBuffer(),preferAnimation:true})
+ try{
+   await decoder.tracks.ready
+   const count=decoder.tracks.selectedTrack.frameCount
+   requireInput(count>0&&count<=24,'Use a GIF with 1 to 24 frames.')
+   canvas.width=w;canvas.height=h
+   const g=canvas.getContext('2d')
+   const tracks={}
+   let previous=new Map(),serial=0,analysis
+   for(let i=0;i<count;i++){
+     const {image}=await decoder.decode({frameIndex:i})
+     try{
+       g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(image,0,0)
+     }finally{image.close()}
+     analysis=detectRegions(canvas,g,data)
+     const next=new Map()
+     for(const {box:[x,y,width,height]} of analysis.regions){
+       const cx=x+Math.floor(width/2),cy=y+Math.floor(height/2)
+       let id,best=Infinity
+       for(const [key,[px,py]] of previous){
+         const distance=Math.hypot(cx-px,cy-py)
+         if(distance<=65&&distance<best){id=key;best=distance}
+       }
+       if(id===undefined){id=++serial;tracks[id]=[]}
+       else previous.delete(id)
+       tracks[id].push([i,cx,cy])
+       next.set(id,[cx,cy])
+     }
+     previous=next
+   }
+   return {g,analysis,tracks}
+ }finally{decoder.close()}
+}
+function detectRegions(canvas,g,data){
  const {width:w,height:h}=canvas
  const pixels=g.getImageData(0,0,w,h).data,mask=new Uint8Array(w*h),queue=new Uint32Array(w*h)
  for(let i=0;i<mask.length;i++)mask[i]=(.299*pixels[4*i]+.587*pixels[4*i+1]+.114*pixels[4*i+2])<data.threshold
@@ -188,10 +257,21 @@ function analyzeCanvas(db,data,start,canvas,g){
    const width=r-l+1,height=b-t+1,fill=tail/(width*height)
    regions.splice(lo,0,{box:[l,t,width,height],area:tail,label:fill>.94?'Rectangular':fill>.72&&fill<.84?'Oval-like':'Irregular'})
  }
- const report={id:++db.serial,created:localTime(),regions,total,threshold:data.threshold,size:[w,h],tracks:{},text:'Analysis at '+w+' × '+h+' px · Showing '+regions.length+' of '+total+' regions (20+ pixels)',milliseconds:Math.round(performance.now()-start)}
+ return {regions,total}
+}
+async function finishReport(db,data,start,canvas,g,{regions,total},tracks){
+ const {width:w,height:h}=canvas
+ const recognized=data.ocr?await recognizeEnglish(canvas):''
+ const report={id:++db.serial,created:localTime(),regions,total,threshold:data.threshold,size:[w,h],tracks,text:data.ocr?recognized:'Analysis at '+w+' × '+h+' px · Showing '+regions.length+' of '+total+' regions (20+ pixels)',milliseconds:Math.round(performance.now()-start)}
  db.reports.unshift(report)
  if(data.preview===false)return report
  g.lineWidth=2;g.strokeStyle='#e74029'
  for(const region of regions)g.strokeRect(...region.box)
+ g.strokeStyle='#008442'
+ for(const points of Object.values(tracks)){
+   g.beginPath()
+   for(const [,x,y] of points)g.lineTo(x,y)
+   g.stroke()
+ }
  return {...report,image:canvas.toDataURL().split(',')[1]}
 }

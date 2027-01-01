@@ -95,8 +95,8 @@ function saveImageDraft(){
   if(!recovering)return
   const f=$('photo').files[0],epoch=++imageEpoch
   if($('keepImageDraft').checked&&f){
-    if(f.size>5242880||!['image/png','image/jpeg'].includes(f.type)){
-      queueImage('delete',null,epoch);draftNotice('Choose a PNG or JPEG up to 5 MiB to save as a draft.');return
+    if(f.size>5242880||!['image/png','image/jpeg','image/gif'].includes(f.type)){
+      queueImage('delete',null,epoch);draftNotice('Choose a PNG, JPEG or GIF up to 5 MiB to save as a draft.');return
     }
     queueImage('put',f,epoch)
   }else queueImage('delete',null,epoch)
@@ -474,7 +474,7 @@ if(recovering){
   }
   const epoch=imageEpoch
   imageDraft('read').then(async f=>{
-    if(imageEpoch!==epoch||!f||!(f instanceof File)||f.size>5242880||!['image/png','image/jpeg'].includes(f.type))return
+    if(imageEpoch!==epoch||!f||!(f instanceof File)||f.size>5242880||!['image/png','image/jpeg','image/gif'].includes(f.type))return
     const transfer=new DataTransfer()
     transfer.items.add(f);$('photo').files=transfer.files;$('keepImageDraft').checked=true
     await previewSelection()
