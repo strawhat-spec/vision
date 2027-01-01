@@ -250,6 +250,36 @@ with sync_playwright() as pw:
  assert large.evaluate("JSON.parse(localStorage.getItem(storageKey)).reports.every(r=>r.total===1&&r.size.join(',')==='1400,700')")
  assert large.evaluate("window.encodings") == 0,large.evaluate("window.encodings")
  large.close()
+
+ # Replacing a selected image must not show the old preview, even after a failed read.
+ failed=b.new_page()
+ failed.set_default_timeout(6000)
+ failed.goto(url)
+ failed.evaluate("""()=>{window.encoded=0;window.revoked=[]
+   const original=FileReader.prototype.readAsDataURL, release=URL.revokeObjectURL
+   FileReader.prototype.readAsDataURL=function(...args){window.encoded++;return original.apply(this,args)}
+   URL.revokeObjectURL=url=>{window.revoked.push(url);release.call(URL,url)}
+ }""")
+ failed.set_input_files('#photo',source)
+ failed.wait_for_function("document.querySelector('#picture').naturalWidth===20")
+ firstURL=failed.get_attribute('#picture','src')
+ failed.set_input_files('#photo',{**source,'buffer':bytes(5242881)})
+ failed.locator('#status').filter(has_text='5 MiB').wait_for()
+ assert not failed.get_attribute('#picture','src'), 'Stale source retained after oversized selection'
+ assert failed.is_hidden('#picture') and firstURL in failed.evaluate('window.revoked')
+ failed.set_input_files('#photo',{**source,'buffer':b'not an image'})
+ failed.locator('#status').filter(has_text='Could not preview').wait_for()
+ assert failed.is_hidden('#picture')
+ failed.set_input_files('#photo',source)
+ failed.wait_for_function("document.querySelector('#picture').naturalWidth===20")
+ failed.click('#run')
+ failed.wait_for_selector('#imageViewport')
+ assert failed.evaluate('window.encoded')==0
+ failed.click('#toggle')
+ assert failed.is_visible('#picture')
+ failed.set_input_files('#photo',[])
+ assert failed.is_visible('#sample') and not failed.get_attribute('#picture','src')
+ failed.close()
  batch=b.new_page()
  batch.set_default_timeout(6000)
  batch.goto(url)
