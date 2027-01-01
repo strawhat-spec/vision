@@ -239,6 +239,13 @@ with sync_playwright() as pw:
      files.items.add(new File([blob],'large.'+format,{type:blob.type}))
    }
    document.querySelector('#batch input').files=files.files
+   window.surfaces=[]
+   const create=document.createElement.bind(document)
+   document.createElement=(...args)=>{
+     const element=create(...args)
+     if(element instanceof HTMLCanvasElement)surfaces.push(element)
+     return element
+   }
    window.encodings=0
    for(const [proto,key] of [[FileReader.prototype,'readAsDataURL'],[HTMLCanvasElement.prototype,'toDataURL']]){
      const original=proto[key]
@@ -249,6 +256,8 @@ with sync_playwright() as pw:
  large.locator('#batch').filter(has_text='2 saved · 0 failed').wait_for(timeout=12000)
  assert large.evaluate("JSON.parse(localStorage.getItem(storageKey)).reports.every(r=>r.total===1&&r.size.join(',')==='1400,700')")
  assert large.evaluate("window.encodings") == 0,large.evaluate("window.encodings")
+ sizes=large.evaluate("surfaces.map(c=>c.width*c.height)")
+ assert sizes==[0,0],sizes
  large.close()
 
  # Replacing a selected image must not show the old preview, even after a failed read.
