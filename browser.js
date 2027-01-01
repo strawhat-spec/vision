@@ -82,8 +82,13 @@ async function api(route='state',data,signal){
     if(['state', 'report', 'metrics'].includes(route))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
-      requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
-      localStorage.setItem(storageKey,updated)
+      try{
+        if(updated.length>=1800000)throw new DOMException('Workspace full','QuotaExceededError')
+        localStorage.setItem(storageKey,updated)
+      }catch(error){
+        if(error.name!=='QuotaExceededError')throw error
+        throw new DOMException('Storage full. Export saved reports before freeing space.','QuotaExceededError')
+      }
     }
     return result
   }

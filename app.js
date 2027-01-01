@@ -253,6 +253,7 @@ if(recovering){
     const list=Array.from(files.files),threshold=thresholdDraft()
     if(!list.length||list.length>20)throw Error('Choose 1 to 20 images.')
     const rows=[]
+    let retryFrom=-1
     const controller=new AbortController()
     stop.onclick=()=>{controller.abort();stop.disabled=true}
     download.onclick=null
@@ -275,11 +276,13 @@ if(recovering){
           Object.assign(row,{report:r.id,size:r.size,regions:r.total??r.regions.length})
         }catch(e){
           if(controller.signal.aborted&&e.name==='AbortError')break
+          if(e.name==='QuotaExceededError')retryFrom=rows.length
           row.error=e.message||'Could not analyze image.'
         }
         rows.push(row)
         results.append(el('li',file.name+' · '+(row.error||'Report '+row.report+' · '+row.regions+' regions')))
         progress.value=rows.length
+        if(retryFrom>=0)break
         await new Promise(resolve=>setTimeout(resolve,0))
       }
     }finally{
@@ -287,9 +290,15 @@ if(recovering){
       stop.hidden=true
       stop.onclick=null
       files.value=''
+      if(retryFrom>=0){
+        const retry=new DataTransfer()
+        for(const file of list.slice(retryFrom))retry.items.add(file)
+        files.files=retry.files
+      }
     }
     const saved=rows.filter(r=>r.report).length
     label.textContent=saved+' saved · '+(rows.length-saved)+' failed · '+(list.length-rows.length)+' skipped'
+    if(retryFrom>=0)label.textContent+=' · Storage full. Unfinished images remain selected. Free space before retrying.'
     prepareDownload(threshold,list.length,rows)
     if(saved)await refresh()
     return label.textContent
