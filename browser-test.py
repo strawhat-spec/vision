@@ -315,9 +315,29 @@ with sync_playwright() as pw:
  payload=json.loads(record.value.path().read_text())
  assert payload['rows'][2]['report']==2 and 'error' in payload['rows'][1]
  assert 'image' not in payload['rows'][0] and payload['threshold']==145
+ # Mid-batch quota failure should keep only unfinished files selected for retry.
+ batch.evaluate("""()=>{
+   const write=Storage.prototype.setItem
+   let count=0
+   Storage.prototype.setItem=function(key,value){
+     if(key===storageKey&&++count===2){
+       Storage.prototype.setItem=write
+       throw new DOMException('full','QuotaExceededError')
+     }
+     return write.call(this,key,value)
+   }
+ }""")
+ batch.set_input_files('#batch input',[{**source,'name':name+'.png'} for name in ['one','two','three']])
+ batch.click('#batch button:text("Analyze batch")')
+ batch.wait_for_selector('#batch button:text("Analyze batch"):enabled')
+ assert '1 saved · 1 failed · 1 skipped' in batch.inner_text('#batch [role=status]'),batch.inner_text('#batch [role=status]')
+ assert batch.evaluate("Array.from(document.querySelector('#batch input').files,f=>f.name)")==['two.png','three.png']
+ assert batch.evaluate("JSON.parse(localStorage.getItem(storageKey)).serial")==3
+ batch.click('#batch button:text("Analyze batch")')
+ batch.locator('#batch [role=status]').filter(has_text='2 saved · 0 failed · 0 skipped').wait_for()
  batch.reload()
  batch.locator('#history').filter(has_text='Report 2').wait_for()
- assert batch.locator('#history article').count()==2
+ assert batch.locator('#history article').count()==5
  batch.close()
  r.check('#keepImageDraft')
  r.set_input_files('#photo',source)
