@@ -120,14 +120,19 @@ async function processRequest(db,route,data){
    return report
  }
  const start=performance.now()
- const bytes=Uint8Array.from(atob(data.data),c=>c.charCodeAt(0))
+ // Batch files are already Blobs. Avoid creating base64 strings and copying the full image.
+ const source=data.file??new Blob([Uint8Array.from(atob(data.data),c=>c.charCodeAt(0))])
+ requireInput(source.size<=5242880,'Choose a file up to 5 MiB')
+ const bytes=new Uint8Array(await source.slice(0,2).arrayBuffer())
  requireInput((bytes[0]===137&&bytes[1]===80)||(bytes[0]===255&&bytes[1]===216),'Choose a valid PNG or JPEG.')
- const image=await createImageBitmap(new Blob([bytes]))
+ const image=await createImageBitmap(source)
  const scale=Math.min(1,1400/Math.max(image.width,image.height))
  const canvas=document.createElement('canvas')
  const w=canvas.width=Math.max(1,Math.round(image.width*scale)),h=canvas.height=Math.max(1,Math.round(image.height*scale))
  const g=canvas.getContext('2d')
- g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(image,0,0,w,h);image.close()
+ try{
+   g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(image,0,0,w,h)
+ }finally{image.close()}
  const pixels=g.getImageData(0,0,w,h).data,mask=new Uint8Array(w*h),queue=new Uint32Array(w*h)
  for(let i=0;i<mask.length;i++)mask[i]=(.299*pixels[4*i]+.587*pixels[4*i+1]+.114*pixels[4*i+2])<data.threshold
  // Keep the largest 100 regions in stable area order while scanning.
@@ -158,9 +163,10 @@ async function processRequest(db,route,data){
    const width=r-l+1,height=b-t+1,fill=tail/(width*height)
    regions.splice(lo,0,{box:[l,t,width,height],area:tail,label:fill>.94?'Rectangular':fill>.72&&fill<.84?'Oval-like':'Irregular'})
  }
- g.lineWidth=2;g.strokeStyle='#e74029'
- for(const region of regions)g.strokeRect(...region.box)
  const report={id:++db.serial,created:localTime(),regions,total,threshold:data.threshold,size:[w,h],tracks:{},text:'Analysis at '+w+' × '+h+' px · Showing '+regions.length+' of '+total+' regions (20+ pixels)',milliseconds:Math.round(performance.now()-start)}
  db.reports.unshift(report)
+ if(data.preview===false)return report
+ g.lineWidth=2;g.strokeStyle='#e74029'
+ for(const region of regions)g.strokeRect(...region.box)
  return {...report,image:canvas.toDataURL().split(',')[1]}
 }
