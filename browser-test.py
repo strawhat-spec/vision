@@ -293,6 +293,21 @@ with sync_playwright() as pw:
  batch.set_default_timeout(6000)
  batch.goto(url)
  batch.click('#batch summary')
+ # Stop a batch queued behind another operation without saving or decoding the waiting file.
+ batch.evaluate('''()=>new Promise(ready=>{
+   navigator.locks.request(storageKey,()=>new Promise(release=>{window.unlock=release;ready()}))
+ })''')
+ batch.set_input_files('#batch input',[source,{**source,'name':'other.png'}])
+ batch.click('#batch button:text("Analyze batch")')
+ batch.wait_for_function("async()=> (await navigator.locks.query()).pending.some(lock=>lock.name===storageKey)")
+ batch.click('#batch button:text("Stop after current image")')
+ batch.evaluate("unlock()")
+ batch.wait_for_selector('#batch button:text("Analyze batch"):enabled')
+ assert batch.inner_text('#batch [role=status]')=='0 saved · 0 failed · 2 skipped',batch.inner_text('#batch [role=status]')
+ assert batch.evaluate("localStorage.getItem(storageKey)===null")
+ with batch.expect_download() as stopped: batch.click('#batch button:text("Save batch JSON")')
+ payload=json.loads(stopped.value.path().read_text())
+ assert payload['selected']==2 and payload['rows']==[]
  batch.set_input_files('#batch input',[source,{**source,'buffer':b'bad','name':'bad.png'},{**source,'name':'second.png'}])
  batch.click('#batch button:text("Analyze batch")')
  batch.locator('#batch').filter(has_text='2 saved · 1 failed · 0 skipped').wait_for()

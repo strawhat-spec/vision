@@ -74,7 +74,7 @@ function imageDraft(mode,file){
 }
 function requireInput(ok,message){if(!ok)throw Error(message)}
 function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
-async function api(route='state',data){
+async function api(route='state',data,signal){
   const execute=async()=>{
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{reports:[],serial:0}
@@ -88,7 +88,8 @@ async function api(route='state',data){
     return result
   }
   requireInput(navigator.locks,'Please use a browser with Web Locks over HTTPS.')
-  return navigator.locks.request(storageKey,execute)
+  // Stop queued work only. An active analysis finishes its atomic save.
+  return navigator.locks.request(storageKey,{signal},execute)
 }
 document.getElementById('eraseLocal').onclick=async()=>{
   if(confirm('Permanently clear this app’s saved data in this browser?')){

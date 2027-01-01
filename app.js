@@ -244,13 +244,18 @@ if(recovering){
   const label=el('p')
   label.setAttribute('role','status')
   stop.hidden=download.hidden=true
-  let cancelled=false
-  stop.onclick=()=>{cancelled=true;stop.disabled=true}
+  // Keep the download handler independent of the original File list.
+  function prepareDownload(threshold,selected,rows){
+    download.onclick=()=>save('vision-batch.json',JSON.stringify({threshold,selected,rows},null,2),'application/json')
+    download.hidden=false
+  }
   const start=button('Analyze batch',async()=>{
     const list=Array.from(files.files),threshold=thresholdDraft()
     if(!list.length||list.length>20)throw Error('Choose 1 to 20 images.')
     const rows=[]
-    cancelled=false
+    const controller=new AbortController()
+    stop.onclick=()=>{controller.abort();stop.disabled=true}
+    download.onclick=null
     files.disabled=true
     stop.hidden=stop.disabled=progress.hidden=false
     download.hidden=true
@@ -261,14 +266,17 @@ if(recovering){
     erase.disabled=true
     try{
       for(const file of list){
-        if(cancelled)break
+        if(controller.signal.aborted)break
         label.textContent='Analyzing '+(rows.length+1)+' of '+list.length+' · Threshold '+threshold
         const row={file:file.name}
         try{
           if(!['image/png','image/jpeg'].includes(file.type))throw Error('Choose PNG or JPEG.')
-          const r=await api('analyze',{file,threshold,ocr:false,preview:false})
+          const r=await api('analyze',{file,threshold,ocr:false,preview:false},controller.signal)
           Object.assign(row,{report:r.id,size:r.size,regions:r.total??r.regions.length})
-        }catch(e){row.error=e.message||'Could not analyze image.'}
+        }catch(e){
+          if(controller.signal.aborted&&e.name==='AbortError')break
+          row.error=e.message||'Could not analyze image.'
+        }
         rows.push(row)
         results.append(el('li',file.name+' · '+(row.error||'Report '+row.report+' · '+row.regions+' regions')))
         progress.value=rows.length
@@ -277,16 +285,16 @@ if(recovering){
     }finally{
       erase.disabled=files.disabled=false
       stop.hidden=true
+      stop.onclick=null
       files.value=''
     }
     const saved=rows.filter(r=>r.report).length
     label.textContent=saved+' saved · '+(rows.length-saved)+' failed · '+(list.length-rows.length)+' skipped'
-    download.hidden=false
-    download.onclick=()=>save('vision-batch.json',JSON.stringify({threshold,selected:list.length,rows},null,2),'application/json')
-    await refresh()
+    prepareDownload(threshold,list.length,rows)
+    if(saved)await refresh()
     return label.textContent
   })
-  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Temporary canvases are released after each file. Single-image previews are released on replacement. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Stopping skips queued images and finishes only an active analysis. Batch reports skip preview generation. Temporary canvases are released after each file. Single-image previews are released on replacement. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
