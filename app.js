@@ -286,7 +286,7 @@ if(recovering){
     await refresh()
     return label.textContent
   })
-  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
+  batch.append(el('summary','Batch analysis'),el('p','Up to 20 PNG or JPEG images, 5 MiB each. All use the current threshold. Batch reports skip preview generation. Single-image previews are released on replacement. Reports stay in this browser. Batch exports include file names.'),files,start,stop,progress,label,results,download)
   $('run').after(batch)
   const suggest=button('Suggest threshold',async()=>{
     const file=$('photo').files[0],before=thresholdDraft()
@@ -315,7 +315,7 @@ if(recovering){
 bind('run',async ()=>{
   const f=$('photo').files[0],submittedThreshold=thresholdDraft(),epoch=imageEpoch;
   let data;
-  if (f) data=await bytes(f);
+  if (f) {if(!recovering)data=await bytes(f)}
   else {
     const canvas=$('sample');
     canvas.width=720;canvas.height=360;
@@ -325,7 +325,13 @@ bind('run',async ()=>{
     g.font='bold 54px sans-serif';g.fillText('VISION 2026',150,300);
     data=canvas.toDataURL().split(',')[1];
   }
-  show(await api('analyze',{data,threshold:submittedThreshold,ocr:$('ocr').checked}));
+  const payload=f&&recovering?{file:f}:{data}
+  const result=await api('analyze',{...payload,threshold:submittedThreshold,ocr:$('ocr').checked})
+  if($('photo').files[0]!==f){
+    await refresh()
+    return 'Input changed. Previous analysis saved in reports.'
+  }
+  show(result)
   if(recovering){
     const cleared=draftRemove('threshold',submittedThreshold)
     if(cleared&&imageEpoch===epoch&&$('photo').files[0]===f){
@@ -355,18 +361,52 @@ if(recovering){
 }
 function resetView(){
   $('sample').hidden=Boolean($('photo').files.length);
-  $('picture').hidden=!$('sample').hidden;
+  $('picture').hidden=!$('sample').hidden||!$('picture').hasAttribute('src');
   $('overlay').replaceChildren();$('overlay').hidden=false;
   $('mode').textContent=$('sample').hidden?'Selected input':'Sample input';
   $('toggle').disabled=true;$('toggle').textContent='Show original';
   $('regionCount').textContent='Geometry analysis';
 }
-$('photo').onchange=async()=>{
-  saveImageDraft();
-  const f=$('photo').files[0];
-  $('results').replaceChildren();resetView();
-  if(f)try{$('picture').src='data:'+f.type+';base64,'+await bytes(f)}catch(e){$('status').textContent=e.message}
-};
+// Keep one preview URL at a time. An earlier decode must never replace a later selection.
+let previewURL=null
+function clearPreview(){
+  const picture=$('picture')
+  picture.hidden=true
+  picture.removeAttribute('src')
+  if(previewURL)URL.revokeObjectURL(previewURL)
+  previewURL=null
+}
+async function previewSelection(){
+  const file=$('photo').files[0]
+  $('results').replaceChildren()
+  resetView()
+  clearPreview()
+  if(!file){$('status').textContent='Ready';return}
+  const picture=$('picture')
+  if(file.size>5242880){
+    $('mode').textContent='Preview unavailable'
+    $('status').textContent='Choose a file up to 5 MiB'
+    return
+  }
+  const url=previewURL=URL.createObjectURL(file)
+  picture.src=url
+  $('status').textContent='Loading preview…'
+  try{
+    await picture.decode()
+    if(previewURL!==url)return
+    if($('mode').textContent==='Selected input')picture.hidden=false
+    if($('status').textContent==='Loading preview…')$('status').textContent='Ready'
+  }catch{
+    if(previewURL!==url)return
+    clearPreview()
+    $('mode').textContent='Preview unavailable'
+    $('status').textContent='Could not preview this image. Choose a different file.'
+  }
+}
+$('photo').onchange=()=>{
+  saveImageDraft()
+  return previewSelection()
+}
 $('toggle').onclick=()=>{
   const original=!$('overlay').hidden;
   $('overlay').hidden=original;
@@ -383,7 +423,7 @@ if(recovering){
 
     $('threshold').value=145;$('value').value=145
     $('keepImageDraft').checked=false;$('photo').value=''
-    $('results').replaceChildren();resetView()
+    clearPreview();$('results').replaceChildren();resetView()
     try{await queueImage('delete',null,++imageEpoch);draftNotice('Image and threshold draft discarded.')}catch{}
   }
   const epoch=imageEpoch
@@ -391,10 +431,8 @@ if(recovering){
     if(imageEpoch!==epoch||!f||!(f instanceof File)||f.size>5242880||!['image/png','image/jpeg'].includes(f.type))return
     const transfer=new DataTransfer()
     transfer.items.add(f);$('photo').files=transfer.files;$('keepImageDraft').checked=true
-    resetView()
-    const encoded=await bytes(f)
+    await previewSelection()
     if(imageEpoch!==epoch)return
-    $('picture').src='data:'+f.type+';base64,'+encoded
-    draftNotice('Unsubmitted image draft restored.')
+    draftNotice(previewURL?'Unsubmitted image draft restored.':'Image draft unreadable. Reselect the original file.')
   }).catch(()=>draftNotice('Could not restore image draft. Reselect the original file.'))
 }
