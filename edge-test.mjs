@@ -13,6 +13,7 @@ const run=(method,fetch=assets)=>worker.fetch(new Request(url,{method,headers:{c
 test('public health and build ID',async()=>{
  const result=await run('GET')
  assert.equal(result.status,200)
+ assert.equal(result.headers.get('access-control-allow-origin'),'https://taimoor-strawhat.pages.dev')
  assert.equal(result.headers.get('cache-control'),'no-store')
  const data=await result.json()
  assert.equal(data.app,'vision')
