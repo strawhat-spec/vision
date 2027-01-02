@@ -4,6 +4,18 @@ ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=new URL('.',import.meta.url).href
 const cache=new Map()
 let session,vocab
+
+// Verify the self-hosted Xenova/all-MiniLM-L6-v2 assets before inference.
+// A partial download or stale tokenizer must never produce plausible scores.
+async function asset(path,digest){
+  const response=await fetch(path,{cache:'no-cache'})
+  if(!response.ok)throw Error('Model download failed.')
+  const bytes=await response.arrayBuffer()
+  const hash=await crypto.subtle.digest('SHA-256',bytes)
+  const actual=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+  if(actual!==digest)throw Error('Model verification failed.')
+  return new Uint8Array(bytes)
+}
 function tokenize(text){
   const tokens=[101]
   const basic=text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+|[^\s]/gu)||[]
@@ -41,14 +53,19 @@ async function embed(text){
 self.onmessage=async({data:{query,texts}})=>{
   try{
     if(!session){
-      vocab=(await (await fetch('/tokenizer.json')).json()).model.vocab
-      session=await ort.InferenceSession.create('/minilm.onnx',{executionProviders:['wasm']})
+      const [tokens,model]=await Promise.all([
+        asset('/tokenizer.json','da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0'),
+        asset('/minilm.onnx','afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1')
+      ])
+      vocab=JSON.parse(new TextDecoder().decode(tokens)).model.vocab
+      session=await ort.InferenceSession.create(model,{executionProviders:['wasm']})
     }
     const q=await embed(query),scores=[]
     for(const text of texts){
       const vector=await embed(text)
       scores.push(vector.reduce((s,x,i)=>s+x*q[i],0))
     }
+    cache.clear() // Retain the model, not the previous search text.
     self.postMessage({scores})
   }catch(e){self.postMessage({error:e.message})}
 }
