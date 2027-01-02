@@ -81,6 +81,28 @@ with sync_playwright() as pw:
     peer.evaluate('localStorage.removeItem(storageKey)')
     expect(feedback).to_contain_text('History changed')
     expect(panel.locator('li')).to_have_count(0)
+    page.wait_for_function("!!navigator.serviceWorker.controller",timeout=45000)
+    page.context.set_offline(True)
+    page.reload()
+    assert page.evaluate("""async()=>{
+      const disk=await caches.open('minilm-data-v1')
+      const paths=(await disk.keys()).map(r=>new URL(r.url).pathname).sort()
+      if(paths.join()!=='/minilm.onnx,/tokenizer.json')return false
+      const worker=new Worker('/semantic.mjs',{type:'module'})
+      try{
+        return await new Promise((resolve,reject)=>{
+          setTimeout(()=>reject(Error('offline timeout')),60000)
+          worker.onerror=()=>reject(Error('offline worker failed'))
+          worker.onmessage=({data})=>{
+            if(data.error)reject(Error(data.error))
+            if(data.scores)resolve(data.scores[0]>data.scores[1])
+          }
+          worker.postMessage({query:'bicycle repair',texts:['bicycle repair','fresh fruit']})
+        })
+      }finally{worker.terminate()}
+    }""")
+    page.context.set_offline(False)
+    print('PASS fresh offline model after reload')
     context.close()
     browser.close()
 server.shutdown()
