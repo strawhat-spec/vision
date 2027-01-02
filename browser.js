@@ -356,8 +356,14 @@ function installSemanticSearch(){
  function* passages(item){
    const text=item.text?.trim()
    if(!text||/^Analysis at \d+ × \d+ px · Showing /.test(text))return
-   for(let i=0;i<text.length;i+=400){
-     const passage=text.slice(i,i+400).trim()
+   for(let i=0;i<text.length;){
+     let end=Math.min(i+400,text.length)
+     if(end<text.length){
+       const cut=Math.max(text.lastIndexOf('\n',end-1),text.lastIndexOf(' ',end-1))
+       if(cut>i+260)end=cut+1
+     }
+     const passage=text.slice(i,end).trim()
+     i=end
      if(passage)yield {id:item.id,title:'Report #'+item.id+' · '+item.created,text:passage}
    }
  }
@@ -394,6 +400,7 @@ function installSemanticSearch(){
    if(event.key===storageKey||event.key===null)changed()
  })
  addEventListener('workspace-saved',changed)
+ addEventListener('pagehide',()=>clear())
  field.oninput=()=>clear()
  field.onkeydown=event=>{
    if(event.isComposing)return
@@ -420,6 +427,19 @@ function installSemanticSearch(){
      const matches=await rank(query,rows.map(row=>row.text),task.signal)
      if(task.signal.aborted)return
      if(localStorage.getItem(storageKey)!==raw){changed();return}
+     const types=[
+       ['Receipt or invoice','Receipt, invoice, payment, item price, subtotal, tax and total amount due'],
+       ['Travel','Flight ticket, train journey, departure, destination, boarding pass'],
+       ['Study notes','Course textbook, exam questions, chapter notes and lecture'],
+       ['Service report','Repair, mechanic, service inspection and maintenance work']
+     ]
+     let category='Unclear'
+     try{
+       const [first,next]=await rank(rows[matches[0].index].text,types.map(t=>t[1]),task.signal)
+       if(first.score>=.33&&first.score-next.score>=.06)category=types[first.index][0]
+     }catch{ /* Keep the original results if classification fails. */ }
+     if(task.signal.aborted)return
+     if(localStorage.getItem(storageKey)!==raw){changed();return}
      for(const {index} of matches.slice(0,5)){
        const {id,title,text}=rows[index]
        const li=node('li'),show=node('button','Filter to report #'+id)
@@ -437,6 +457,7 @@ function installSemanticSearch(){
          }catch{clear('Cannot open this entry. Refresh the page.')}
        }
        li.append(node('strong',title),node('p',text),show)
+       if(index===matches[0].index)li.append(node('small','Suggested OCR category · '+category))
        results.append(li)
      }
      status.textContent='Compared '+rows.length+' passages. Closest results may be unrelated.'

@@ -70,6 +70,7 @@ with sync_playwright() as pw:
     assert any('/minilm.onnx' in path for _, path in requests)
     assert all(method=='GET' and path.startswith(url+'/') for method,path in requests)
     expect(panel.locator('li').first).to_contain_text('mechanic')
+    expect(panel.locator('li').first.locator('small')).to_contain_text('Suggested OCR category')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     panel.locator('li button').first.click()
     expect(page.locator('#quickSearch')).to_have_value('#2')
