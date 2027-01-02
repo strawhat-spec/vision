@@ -8,13 +8,26 @@ let session,vocab
 // Verify the self-hosted Xenova/all-MiniLM-L6-v2 assets before inference.
 // A partial download or stale tokenizer must never produce plausible scores.
 async function asset(path,digest){
-  const response=await fetch(path,{cache:'no-cache'})
-  if(!response.ok)throw Error('Model download failed.')
-  const bytes=await response.arrayBuffer()
-  const hash=await crypto.subtle.digest('SHA-256',bytes)
-  const actual=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
-  if(actual!==digest)throw Error('Model verification failed.')
-  return new Uint8Array(bytes)
+  async function verified(response){
+    if(!response.ok)throw Error('Model download failed.')
+    const bytes=await response.arrayBuffer()
+    const hash=await crypto.subtle.digest('SHA-256',bytes)
+    const actual=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
+    if(actual!==digest)throw Error('Model verification failed.')
+    return new Uint8Array(bytes)
+  }
+  let disk
+  try{
+    disk=await caches.open('minilm-data-v1')
+    const stored=await disk.match(path)
+    if(stored)return await verified(stored)
+  }catch{
+    try{await disk?.delete(path)}catch{}
+  }
+  const bytes=await verified(await fetch(path,{cache:'no-cache',credentials:'omit'}))
+  // Storage is optional. Only pinned public bytes reach the disk cache.
+  try{await disk?.put(path,new Response(bytes))}catch{}
+  return bytes
 }
 function tokenize(text){
   const tokens=[101]
