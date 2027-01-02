@@ -11,7 +11,7 @@ export default {
      const home=await env.ASSETS.fetch(new Request(new URL('/',url),{method:'HEAD'}))
      ready=home.ok&&home.headers.get('content-type')?.includes('text/html')===true
    }catch{}
-   const options={status:ready?200:503,headers}
+   const options={status:ready?200:503,headers:{...headers,'Access-Control-Allow-Origin':'https://taimoor-strawhat.pages.dev'}}
    if(request.method==='HEAD')return new Response(null,options)
    return Response.json({app:'vision',ready,storage:'browser',release:'BUILD_ID'},options)
  }

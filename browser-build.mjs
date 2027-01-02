@@ -43,6 +43,8 @@ for(const path of [
  write('public/ocr/'+file,asset)
  digest.update(file).update(asset)
 }
+import {addSearch} from './smart-build.mjs'
+addSearch(digest)
 const worker=read('worker.mjs','utf8')
 const release=digest.update(worker).digest('hex').slice(0,12)
 write('public/_worker.js',worker.replace('BUILD_ID',release))
