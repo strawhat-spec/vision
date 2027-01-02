@@ -35,7 +35,7 @@ export async function rank(query, strings, signal) {
       signal?.removeEventListener('abort',abort)
       window.removeEventListener('pagehide',abort)
       if(err){worker.terminate();reject(err)}
-      else{park(worker);resolve(values)}
+      else{park(worker);resolve(values);prepareOffline()}
     }
     function abort(){finish(new DOMException('Cancelled','AbortError'))}
     signal?.addEventListener('abort',abort,{once:true})
@@ -50,4 +50,13 @@ export async function rank(query, strings, signal) {
     try{worker.postMessage({query:query.trim().slice(0,400),texts:strings.map(s=>s.slice(0,400))})}
     catch(err){finish(err)}
   })
+}
+
+
+let preparing=false
+async function prepareOffline(){
+  if(preparing)return
+  preparing=true
+  try{await navigator.serviceWorker.register('/search-offline.js')}
+  catch{preparing=false} // Online search still works without persistent storage.
 }
