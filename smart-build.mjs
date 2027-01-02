@@ -45,4 +45,64 @@ export function addSearch(digest){
     }
     for(const name of ['smart.mjs','semantic.mjs','runtime-license.txt'])include(name,readFileSync(name))
   }finally{rmSync(tmp,{recursive:true,force:true})}
+  buildOffline(digest?'public/':'dist/',digest?
+    ['index.html','browser.js','app.js','pages.js','style.css','smart.mjs']:
+    ['status.html','status.js','theme.js','status.css','smart.mjs'])
+}
+
+import {readFileSync as readStatic,writeFileSync as writeStatic} from 'node:fs'
+function buildOffline(dir,files){
+  const manifest={}
+  for(const file of [...files,'semantic.mjs','ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']){
+    manifest['/'+file]='sha256-'+createHash('sha256').update(readStatic(dir+file)).digest('base64')
+  }
+  const data=JSON.stringify(manifest)
+  const version=createHash('sha256').update(data).update(searchWorker.toString()).digest('hex')
+  writeStatic(dir+'search-offline.js','('+searchWorker.toString()+')('+data+',"'+version+'")')
+}
+
+// Only the public search shell. Never intercept API calls or store user content.
+function searchWorker(files,version){
+  const prefix='search-shell-v1-',name=prefix+version
+  self.addEventListener('install',event=>event.waitUntil((async()=>{
+    const cache=await caches.open(name)
+    await Promise.all(Object.entries(files).map(async([path,integrity])=>{
+      const html=path.endsWith('.html')
+      const response=await fetch(path==='/index.html'?'/':path,{
+        credentials:'omit',cache:path.endsWith('.wasm')?'force-cache':'no-cache',
+        integrity:html?'':integrity
+      })
+      if(!response.ok||new URL(response.url).origin!==location.origin)throw Error(path)
+      if(!html)return cache.put(path,response)
+      // Clean URLs can redirect. Rebuild navigation responses with their security headers.
+      const headers=new Headers(response.headers)
+      for(const key of ['content-encoding','content-length','set-cookie'])headers.delete(key)
+      await cache.put(path,new Response(await response.arrayBuffer(),{headers}))
+    }))
+  })()))
+  self.addEventListener('activate',event=>event.waitUntil((async()=>{
+    for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==name)await caches.delete(key)
+    await self.clients.claim()
+  })()))
+  self.addEventListener('fetch',event=>{
+    const request=event.request,url=new URL(request.url)
+    if(request.method!=='GET'||url.origin!==location.origin||request.headers.has('range'))return
+    let path=url.pathname
+    if(path==='/'||(files['/reader.mjs']&&['/read','/library','/privacy'].includes(path)))path='/index.html'
+    if(path==='/status')path='/status.html'
+    if(!Object.hasOwn(files,path))return
+    event.respondWith((async()=>{
+      const cached=()=>caches.match(path,{cacheName:name})
+      if(!navigator.onLine||path.endsWith('.wasm')){
+        const hit=await cached().catch(()=>null)
+        if(hit)return hit
+      }
+      try{return await fetch(request)}
+      catch(error){
+        const hit=await cached()
+        if(hit)return hit
+        throw error
+      }
+    })())
+  })
 }
